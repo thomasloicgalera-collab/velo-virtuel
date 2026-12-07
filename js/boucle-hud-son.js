@@ -211,6 +211,7 @@ function majHud(puissance, fc) {
   const cad = balade.cadence;
   majAeroHud();
   if (typeof HudPerso !== "undefined") HudPerso.maj(fc);   // (v78) encarts configurables
+  if (typeof Compteur !== "undefined") Compteur.mesurer(puissance, fc);   // (v108) valeurs du compteur de guidon
   if (monde3d && monde3d.meteo) { let tx = "";
     if (route.villes) { const dv = route.boucle ? balade.distance % route.longueur : balade.distance, vq = route.villes.find((q) => dv >= q[0] && dv <= q[1]); if (vq) tx = "📍 " + vq[2]; }
     if (!tx && route.secteurs) { const dv = route.boucle ? balade.distance % route.longueur : balade.distance, sq = route.secteurs.find((q) => dv >= q[0] && dv <= q[1]); if (sq) tx = (sq[3] === "pave" ? "▦ Pavés · " : "⚪ Chemin blanc · ") + sq[2] + " · " + fr1((sq[1] - sq[0]) / 1000) + " km"; }   // secteurs de gravier (Toscane) ou pavés (v69 suite)
@@ -849,6 +850,7 @@ function boucle3D() {
   try {
     const maintenant10 = t - hudDernier > 100;
     if (maintenant10) { hudDernier = t; if (!rp) { majHudPeloton(); majTours(); } dessinerCarteHud(); dessinerProfilHud(); Son.maj(rp ? rp.v : balade.enCours ? balade.vitesse : 0, rp ? rp.ratio : balade.ratio || 0, true); }
+    if (typeof Compteur !== "undefined") Compteur.rafraichir();      // (v108) écran du compteur (4 fois par seconde)
     monde3d.dessiner({
       canvas: $("monde3d"), dt: dt, distance: rp ? rp.d : balade.distance + extrapole,
       vitesse: rp ? rp.v : balade.enCours ? balade.vitesse : 0, cadence: rp ? rp.c : balade.enCours ? balade.cadence : 0,

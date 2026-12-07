@@ -30,6 +30,7 @@
     <button role="tab" id="tab-seance" aria-selected="false" aria-controls="onglet-seance" title="Séances"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Séances</button>
     <button role="tab" id="tab-historique" aria-selected="false" aria-controls="onglet-historique" title="Historique"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-9M12 20V5M19 20v-6"/></svg>Historique</button>
     <button role="tab" id="tab-perso" aria-selected="false" aria-controls="onglet-perso" title="Garage"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Garage</button>
+    <button role="tab" id="tab-compteur" aria-selected="false" aria-controls="onglet-compteur" title="Compteur"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="2.5"/><path d="M9 8h6M9 12h6M9 16h3"/></svg><span>Compteur</span></button>
     <button role="tab" id="tab-parametres" aria-selected="false" aria-controls="onglet-parametres" title="Réglages"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Réglages</button>
     <button role="tab" id="tab-connectivite" aria-selected="false" aria-controls="onglet-connectivite" title="Connectivité"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10-5 5V2l5 5L7 17"/></svg>Connectivité</button>
   </nav>
@@ -409,6 +410,7 @@
           </div>
           <div class="dock-icones">
             <button type="button" class="ic ic-hud" id="btn-hud" title="Choisir ce qui s'affiche à l'écran">HUD</button>
+            <button type="button" class="ic ic-cpt" id="btn-compteur" title="Page suivante du compteur (touche C)">Compteur</button>
             <button type="button" class="ic ic-photo" id="btn-photo" title="Prendre une photo de la sortie (touche P)">📷 Photo</button>
             <button type="button" class="ic ic-plein" id="btn-plein-ecran">Plein écran</button>
             <label class="ic ic-vue choix-camera" title="Touche V pour changer de caméra">Vue&nbsp;: <select id="vue-camera">
@@ -416,7 +418,7 @@
               <option value="trois">Côté (3/4)</option>
               <option value="face">Face</option>
               <option value="large">Large</option>
-              <option value="action">Action cam (torse)</option>
+              <option value="action">Action cam (POV)</option>
               <option value="tv">Télévision (plans automatiques)</option>
             </select></label>
             <button type="button" class="ic ic-ecran2" id="btn-ecran2" title="Ouvrir un tableau de bord dans une deuxième fenêtre (autre écran, télé…)">2e écran</button>
@@ -586,6 +588,21 @@
           </fieldset>
         </div>
         <div class="garage" id="garage"></div>
+      </div>
+    </section>
+  </div>
+
+  <div id="onglet-compteur" hidden>
+    <section class="carte cpt-carte">
+      <div class="cpt-vue">
+        <div class="cpt-boitier"><canvas id="cpt-apercu" width="480" height="800" aria-label="Aperçu de la page du compteur"></canvas></div>
+        <p class="cpt-note">Avant le départ, les chiffres sont des exemples.</p>
+        <button type="button" id="btn-cpt-pov">Voir en vue POV</button>
+      </div>
+      <div>
+        <h2>Compteur</h2>
+        <p class="cpt-note">Fixé sur ton guidon. Il se lit surtout avec la vue « Action cam (POV) » ; pendant la sortie, la touche C passe à la page suivante.</p>
+        <div id="cpt-reglages"></div>
       </div>
     </section>
   </div>
@@ -816,6 +833,7 @@
 <script src="js/photos.js"></script>
 <script src="js/hud-perso.js"></script>
 <script src="js/garage.js"></script>
+<script src="js/compteur.js"></script>
 <script>
 /* (v75) installation comme un logiciel : service worker (hors ligne) et bouton « Installer l'application » (seulement en https ou localhost) */
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(function () {});

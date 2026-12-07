@@ -1461,3 +1461,17 @@ body.course-plein #world-jeu .monde { height: 100vh; height: 100dvh; min-height:
 .ac-droite .ac-depart .cest-parti:active:not(:disabled) { transform: translateY(1px); }
 .ac-n { box-shadow: var(--reflet), 0 3px 8px rgba(255,107,26,.45); }
 @media (prefers-reduced-motion: reduce) { .ac-modes .mode, #tuiles-mondes > *, .ac-droite .ac-depart .cest-parti { transition: none; } }
+
+/* (v108) onglet Compteur */
+.cpt-carte { display: grid; grid-template-columns: minmax(200px, 300px) 1fr; gap: 28px; align-items: start; }
+.cpt-vue { text-align: center; position: sticky; top: 12px; }
+.cpt-boitier { background: #15171a; border: 2px solid #b9bec4; border-radius: 26px; padding: 12px 10px 26px; box-shadow: 0 18px 40px rgba(0,0,0,.45); }
+.cpt-boitier canvas { width: 100%; height: auto; display: block; border-radius: 10px; }
+.cpt-note { opacity: .75; font-size: .92em; }
+.cpt-ligne { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 7px 0; }
+.cpt-ligne select { flex: 0 1 62%; min-width: 0; }
+.cpt-cases { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); column-gap: 22px; margin: 10px 0; }
+.cpt-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 16px; }
+.cpt-general { max-width: 520px; }
+@media (max-width: 720px) { .cpt-carte { grid-template-columns: 1fr; } .cpt-vue { position: static; max-width: 280px; margin: 0 auto; } }
+#hud-zone.pov-compteur #hz-profil { left: 63%; right: .8em; }

@@ -3739,6 +3739,50 @@ function jeterCoureur(c) {
     if (defsVelo[id] === undefined) defsVelo[id] = VELOS.velos.find((v) => v.id === id) || null;
     return defsVelo[id];
   }
+  /* ---------- (v108) Compteur sur le guidon (écran dessiné par js/compteur.js) ----------
+     Boîtier sans marque, support en avant de la potence. En vue POV, il est agrandi et tourné vers les yeux. */
+  const TAILLES_CPT = { normal: 1.6, grand: 3.2, tres: 4 };
+  let compteur = null;
+  function arrondi(l, h, r) {
+    const s = new T.Shape(), x = -l / 2, y = -h / 2;
+    s.moveTo(x + r, y); s.lineTo(x + l - r, y); s.quadraticCurveTo(x + l, y, x + l, y + r); s.lineTo(x + l, y + h - r); s.quadraticCurveTo(x + l, y + h, x + l - r, y + h);
+    s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r); s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y);
+    return s;
+  }
+  function creerCompteur() {
+    const g = new T.Group(), boitier = new T.Group();
+    const coque = new T.MeshPhongMaterial({ color: 0x15171a, shininess: 60, specular: 0x333333 }), liseret = new T.MeshPhongMaterial({ color: 0xb9bec4, shininess: 90 });
+    const plaque = (l, h, r, e, mat, z) => { const m = new T.Mesh(new T.ExtrudeGeometry(arrondi(l, h, r), { depth: e, bevelEnabled: false }), mat); m.position.z = z; m.castShadow = true; boitier.add(m); return m; };
+    plaque(0.07, 0.116, 0.009, 0.014, coque, -0.014);
+    plaque(0.067, 0.113, 0.008, 0.001, liseret, 0);
+    plaque(0.0645, 0.1105, 0.007, 0.001, coque, 0.0008);
+    const tex = new T.CanvasTexture(Compteur.canvas);
+    tex.anisotropy = 8;
+    if (T.sRGBEncoding) tex.encoding = T.sRGBEncoding;
+    const ecran = new T.Mesh(new T.PlaneGeometry(0.06, 0.1), new T.MeshBasicMaterial({ map: tex, fog: false }));
+    ecran.position.set(0, 0.002, 0.0024);
+    boitier.add(ecran);
+    const bras = new T.Mesh(new T.BoxGeometry(0.022, 0.008, 0.085), coque);
+    g.add(boitier, bras);
+    cycliste.add(g);
+    compteur = { g, boitier, bras, tex, version: -1, ancre: [0.97, -0.48] };
+    return compteur;
+  }
+  // torse : vue POV (l'écran regarde la caméra, placée en `cam` dans le repère du vélo)
+  function majCompteur(torse, cam) {
+    if (typeof Compteur === "undefined") return;
+    const R = Compteur.reglages();
+    if (!R.affiche) { if (compteur) compteur.g.visible = false; return; }
+    const c = compteur || creerCompteur(), a = c.ancre;
+    c.g.visible = true;
+    const k = torse ? TAILLES_CPT[R.taille] * (a[2] || 1) : 1;      // a[2] : réduction sur un vélo de chrono (compteur plus près des yeux)
+    const y = a[0] + 0.022, z = a[1] - 0.005;
+    c.boitier.position.set(0, y + (k - 1) * 0.04, z - (k - 1) * 0.032);
+    c.boitier.scale.setScalar(k);
+    c.boitier.rotation.x = torse && cam ? -Math.atan2(cam[1] - c.boitier.position.y, cam[2] - c.boitier.position.z) * 0.96 : -1.15;
+    c.bras.position.set(0, a[0] - 0.004, a[1] + 0.045);
+    if (c.version !== Compteur.version()) { c.version = Compteur.version(); c.tex.needsUpdate = true; }
+  }
   // replace le cadre, la selle et le cintre (r : réglage d'un corps réaliste, ou null pour le vélo standard)
   // ---- vélos détaillés (js/velos.js, modélisés dans Blender d'après les photos de l'utilisateur, sans logos) : construits à la première utilisation,
   // seulement sous le corps réaliste (il faut son réglage de position) ; le cadre est abaissé pour la femme, la selle et le cintre suivent le corps
@@ -3915,6 +3959,8 @@ function jeterCoureur(c) {
     if (v.cle === cle) return;
     v.cle = cle;
     montrerVelo(vd, R);
+    // (v108) le compteur suit le guidon : à la potence sur un vélo de route, entre les prolongateurs sur un vélo de chrono
+    { const clm = vd && vd.def.clm; if (typeof Compteur !== "undefined") (compteur || creerCompteur()).ancre = !r ? [0.97, -0.48] : clm ? [r.cintre[0] + 0.02, r.cintre[1] - 0.1, 0.72] : [r.cintre[0], r.cintre[1]]; }
     if (vd) { placerVeloDetaille(vd, r); return; }
     let segs = SEGS_VELO, selle = [0.96, 0.31], cintre = [0.97, -0.48];
     if (r) {
@@ -6511,6 +6557,8 @@ function jeterCoureur(c) {
       camera.position.set(wx, wy, wz);
       LT[0] = wx + fxv * 12; LT[1] = wy + 12 * Math.tan(pente) - 12 * 0.45 + secR * 40; LT[2] = wz + fzv * 12;
     }
+
+    majCompteur(!!V.torse, V.torse && corps.cam ? (genre === "femme" && corpsReel() ? [corps.cam[0], corps.cam[1] + 0.01, corps.cam[2] - 0.06] : corps.cam) : null);
 
     // arrivée dans le monde : la caméra descend d'une vue aérienne jusqu'à la vue choisie
     if (introT < INTRO_DUR) {
