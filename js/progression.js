@@ -321,8 +321,14 @@ const Progression = (function () {
           '<div class="sg-s">' + (rec ? "Ton record : " + fmtSeg(rec.t) : "Pas encore de record") + "</div>";
       }
     }
+    const dejaLa = !bloc.hidden;
     bloc.hidden = !html;
     if (html !== seg.sig) { seg.sig = html; $("hz-segment-c").innerHTML = html; }
+    const phase = c ? "effort" + c.sg.cle : seg.fin && balade.temps < seg.fin.jusqua ? "fin" + seg.fin.sg.cle : "approche";
+    if (html && dejaLa && phase !== seg.phase) animer($("hz-segment-c"), [{ opacity: 0, translate: "0 -.5em" }, { opacity: 1, translate: "0 0" }], 450);
+    if (html && phase !== seg.phase && seg.fin && phase === "fin" + seg.fin.sg.cle && seg.fin.bat) eclat($("hz-segment-c"), ".sg-l", "rgba(46,204,113,.55)", 1800);
+    else rejouerEclat($("hz-segment-c"));
+    seg.phase = html ? phase : "";
   }
 
   // bandes de couleur des segments en haut du profil du HUD

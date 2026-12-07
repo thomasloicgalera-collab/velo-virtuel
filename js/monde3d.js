@@ -440,7 +440,7 @@ const Monde3D = (function () {
       s.fragmentShader = [
         "uniform sampler2D uDet; uniform vec3 uTerre; uniform float uTerreK, uSec;",
         "varying vec2 vSolP;",
-        "float hS(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }",
+        "float hS(vec2 p) { vec3 q = fract(mod(p, 289.0).xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }",
         "float bS(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);",
         "  return mix(mix(hS(i), hS(i + vec2(1.0, 0.0)), f.x), mix(hS(i + vec2(0.0, 1.0)), hS(i + vec2(1.0, 1.0)), f.x), f.y); }",
         "float fS(vec2 p) { return 0.5 * bS(p) + 0.3 * bS(p * 2.03 + 5.1) + 0.2 * bS(p * 4.01 + 9.7); }",
@@ -711,7 +711,7 @@ const Monde3D = (function () {
     solReel = { h: (px, pz) => hSol(px, pz), bloque, vert };   // pour l’herbe, les fleurs et les champignons au bord de la route
     if (arches) for (const a of arches) a.d = -1;         // (v69) arche et portiques reposés sur ce nouveau sol
     if (portiques) for (const p of portiques) p.d = -1;
-    const sol = new T.Mesh(gSol, solDetailleReel(new T.MeshLambertMaterial({ map: tex, color: tex ? 0xffffff : th.herbe1 })));
+    const sol = new T.Mesh(gSol, Effets3D.ombreProche(solDetailleReel(new T.MeshLambertMaterial({ map: tex, color: tex ? 0xffffff : th.herbe1 }))));
     sol.receiveShadow = true;
     ajouterReel(sol);
     try { construireSolLoin(r, ign, hSol); } catch (e) { console.warn("Sol lointain : " + e.message); }   // (v69) ne bloque jamais le monde
@@ -1230,7 +1230,7 @@ const Monde3D = (function () {
     g.setAttribute("position", new T.BufferAttribute(new Float32Array(P), 3));
     g.setAttribute("normal", new T.BufferAttribute(new Float32Array(N), 3));
     g.setAttribute("color", new T.BufferAttribute(new Float32Array(C), 3));
-    const m = new T.Mesh(g, Effets3D.matiere(new T.MeshLambertMaterial({ vertexColors: true }), "bati", { pied: false }));
+    const m = new T.Mesh(g, Effets3D.vitres(Effets3D.matiere(new T.MeshLambertMaterial({ vertexColors: true }), "bati", { pied: false })));
     m.castShadow = true; m.receiveShadow = true;
     ajouterReel(m);
   }
@@ -1452,7 +1452,7 @@ const Monde3D = (function () {
     if (!th || !th.ardennes || Math.sin(d * F(0.0009) + 1.2) < -0.1) return null;
     return 13 + 5 * Math.sin(d * F(0.0071)) + 3 * Math.sin(d * F(0.017) + 0.6);
   }
-  let cRuis = null, cTosc = null;
+  let cTosc = null;
   // Toscane : secteur de chemin blanc à la distance d ? (route.secteurs [début, fin, nom])
   function secteur(d) {
     const z = route && route.secteurs;
@@ -1482,13 +1482,6 @@ const Monde3D = (function () {
       out.lerp(c.champ2, 0.7 * f * lisse01((a - 8) / 10));                                      // sous-bois : mousse et feuilles mortes
       if (a > 14) out.lerp(c.champ, (1 - f) * 0.5 * lisse01((n1 - 0.4) * 3));                     // prés de fauche dans les clairières
       out.lerp(c.clair, Math.min(0.25, rel / 120));
-      const ru = ruisseau(d);
-      if (ru !== null) {
-        if (!cRuis) cRuis = { berge: new T.Color(0x5b5a3e), eau: new T.Color(0x3d5f66), reflet: new T.Color(0x7fa3aa) };
-        const e = Math.abs(u - ru);
-        if (e < 3.2) out.lerp(cRuis.berge, lisse01((3.2 - e) / 1.2));
-        if (e < 1.6) out.copy(cRuis.eau).lerp(cRuis.reflet, lisse01((1.6 - e) / 1.6) * 0.4);
-      }
       if (a < 9) out.lerp(c.accotement, Math.min(1, (9 - a) / 4));
       return;
     }
@@ -1697,7 +1690,8 @@ const Monde3D = (function () {
     const x = c.getContext("2d"), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
     g.addColorStop(0, "rgba(0,0,0,0.5)"); g.addColorStop(0.55, "rgba(0,0,0,0.28)"); g.addColorStop(1, "rgba(0,0,0,0)");
     x.fillStyle = g; x.fillRect(0, 0, 64, 64);
-    matOmbreCache = new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+    // (v109) passe devant la route, elle-même avancée (-2) : sinon la route coupait cette ombre net et on voyait un rectangle sombre
+    matOmbreCache = new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12 });
     return matOmbreCache;
   }
   const geoBuisson = () => ajouterDegrade(fusionner([
@@ -1795,12 +1789,14 @@ const Monde3D = (function () {
     const m = new T.MeshLambertMaterial({ color: 0xffffff, map: tex, vertexColors: true, alphaTest: 0.5, side: T.DoubleSide });
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, u);
-      s.vertexShader = VEG_PARS + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n" + VEG_VS).replace("#include <color_vertex>", VEG_COULEUR);
+      s.vertexShader = "varying float vFeu;\n" + VEG_PARS + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n  vFeu = aVeg.y;\n" + VEG_VS).replace("#include <color_vertex>", VEG_COULEUR);
+      s.fragmentShader = "varying float vFeu;\n" + s.fragmentShader;
       // au loin, la transparence est renforcée (sinon les feuilles fondent avec les mipmaps) ; les deux faces des plaques gardent la normale du feuillage
       s.fragmentShader = s.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\n{ vec2 dd = max(abs(dFdx(vUv)), abs(dFdy(vUv))) * 2048.0; diffuseColor.a *= 1.0 + 0.3 * max(0.0, log2(max(dd.x, dd.y))); }")
         .replace("#include <normal_fragment_begin>", T.ShaderChunk.normal_fragment_begin.replace(/normal\s*=\s*normal\s*\*\s*faceDirection\s*;/g, ""));
     };
     m.customProgramCacheKey = () => "vegetation";
+    Effets3D.translucide(m, "vFeu");
     const prof = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, map: tex, alphaTest: 0.5, side: T.DoubleSide });
     prof.onBeforeCompile = (s) => { Object.assign(s.uniforms, u); s.vertexShader = VEG_PARS + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n" + VEG_VS); };
     prof.customProgramCacheKey = () => "vegetation-ombre";
@@ -1897,16 +1893,19 @@ const Monde3D = (function () {
     // sur les bas-côtés avec une limite irrégulière ; relief des brins à la lumière (bumpMap = même texture). Couleurs de la terre selon le thème (uTerre).
     for (const m of [matTerPlaine, matTerMontagne]) {
       m.onBeforeCompile = (s) => {
-        Object.assign(s.uniforms, solU);
+        Object.assign(s.uniforms, solU, Effets3D.air, { uSolV: Effets3D.rim.uRimS, uSolC: Effets3D.rim.uRimC });
         s.vertexShader = "attribute float aSol;\nattribute vec2 aRue;\nvarying float vSol;\nvarying vec2 vRue, vSolUv;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n  vSol = aSol; vRue = aRue; vSolUv = uv;");
         s.fragmentShader = [
           "uniform vec3 uTerre; uniform float uTerreK, uSec, uDemi, uVille;",
+          "uniform float uMer, uRuis, uAirT, uJour, uClair; uniform vec3 uSolV, uSolC;", Effets3D.CIEL,
           "varying float vSol; varying vec2 vRue, vSolUv;",
-          "float hS(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }",
+          "float hS(vec2 p) { vec3 q = fract(mod(p, 289.0).xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }",
           "float bS(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);",
           "  return mix(mix(hS(i), hS(i + vec2(1.0, 0.0)), f.x), mix(hS(i + vec2(0.0, 1.0)), hS(i + vec2(1.0, 1.0)), f.x), f.y); }",
           "float fS(vec2 p) { return 0.5 * bS(p) + 0.3 * bS(p * 2.03 + 5.1) + 0.2 * bS(p * 4.01 + 9.7); }",
+          "float vagueS(vec2 p, float t, float fin) { return bS(p * 0.17 + vec2(t * 0.11, t * 0.07)) + 0.45 * bS(p * 0.53 - vec2(t * 0.19, -t * 0.1)) + 0.17 * fin * bS(p * 1.7 + vec2(-t * 0.33, t * 0.29)); }",
           s.fragmentShader].join("\n")
+          .replace("#include <output_fragment>", [MER_SOL, RUISSEAU_SOL].join("\n"))
           .replace("#include <map_fragment>", [
           "  float solL = 1.0, solFin = 0.0;",
           "  vec2 solP = mod(vSolUv * 10.0, 2048.0);                    // position au sol en mètres (repliée tous les 2 km pour garder la précision)",
@@ -1922,6 +1921,10 @@ const Monde3D = (function () {
           "  solL = tm.r;",
           "  diffuseColor *= tm;",
           "#endif"].join("\n"))
+          .replace("#include <normal_fragment_maps>", [
+          "#include <normal_fragment_maps>",
+          "  { float b = vSol < 0.5 ? 999.0 : vSol - 1.0;",
+          "    normal = normalize( mix( normal, geometryNormal, 0.85 * ( 1.0 - smoothstep( uDemi + 1.4, uDemi + 5.5, b ) ) ) ); }"].join("\n"))
           .replace("#include <color_fragment>", [
           "#include <color_fragment>",
           "  {",
@@ -1935,15 +1938,18 @@ const Monde3D = (function () {
           "    float use = smoothstep( uDemi + 4.5, uDemi + 2.0, bord ) * smoothstep( 0.35, 0.7, n2 );            // terre tassée au bord du gravier",
           "    float terre = max( smoothstep( 0.73, 0.82, n4 ) * herbe, use * 0.6 ) * uTerreK;                     // plaques de terre nue",
           "    c = mix( c, uTerre * ( 0.65 + 0.7 * solL ), terre * 0.85 );",
+          "#ifdef USE_MAP",
+          "    c *= mix( 1.0, 0.9 / max( solL, 0.45 ), acc * 0.7 );                                             // gravier : sans le dessin des brins",
+          "#endif",
           "    float g1 = bS( solP * 7.0 ), g2 = bS( solP * 16.0 + 3.3 );                                         // gravier : petits cailloux clairs et sombres",
           "    c *= mix( 1.0, 0.82 + 0.36 * g1, acc * ( 0.4 + 0.6 * solFin ) );",
-          "    c = mix( c, vec3( 0.86, 0.84, 0.8 ) * ( 0.8 + 0.2 * solL ), acc * solFin * 0.35 * smoothstep( 0.7, 0.9, g2 ) );",
+          "    c = mix( c, min( c * 1.5 + 0.02, vec3( 1.0 ) ), acc * solFin * 0.6 * smoothstep( 0.7, 0.9, g2 ) );",
           "    c *= 1.0 - 0.18 * ( 1.0 - smoothstep( uDemi + 0.15, uDemi + 0.9, bord ) );                         // salissure le long de l'asphalte",
           VILLE_SOL,
           "    diffuseColor.rgb = c;",
           "  }"].join("\n"));
       };
-      m.customProgramCacheKey = () => "sol3" + (m.flatShading ? "f" : "");
+      m.customProgramCacheKey = () => "sol5" + (m.flatShading ? "f" : "");
     }
     terrain = new T.Mesh(g, matTerPlaine);
     terrain.frustumCulled = false;
@@ -1958,14 +1964,16 @@ const Monde3D = (function () {
     gr.setIndex(ir);
     ruban = new T.Mesh(gr, new T.MeshLambertMaterial({ map: null, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     // secteurs de chemin blanc (Toscane) : la route est redessinée pixel par pixel en terre blanche damée, deux traces de roues, cailloux, herbe sur les bords
+    rubU.uCiel = { value: new T.Color(0x9fb8d0) }; rubU.uMiroir = { value: 0.3 };   // (v109) reflet du ciel sur la chaussée
     rubU.uSect = { value: [0, 1, 2, 3, 4, 5].map(() => new T.Vector3(-1, -1, 0)) };   // (v69 suite) 6 secteurs ; z = 1 : pavés
     ruban.material.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, rubU, { tBit: { value: Effets3D.texBitume() }, uSolV: Effets3D.rim.uRimS, uSolC: Effets3D.rim.uRimC });
+      Object.assign(s.uniforms, rubU, Effets3D.air, { tBit: { value: Effets3D.texBitume() }, uSolV: Effets3D.rim.uRimS, uSolC: Effets3D.rim.uRimC });
       s.vertexShader = "varying vec2 vMonde;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvMonde = transformed.xz;");
       s.fragmentShader = [
         "uniform vec3 uSect[6]; uniform float uNS, uLoop, uUse, uBrill;",
-        "uniform sampler2D tBit; uniform vec3 uSolV, uSolC; varying vec2 vMonde; float gTerre = 0.0;",
-        "float hR(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }",
+        "uniform sampler2D tBit; uniform vec3 uSolV, uSolC, uCiel; uniform float uMiroir; varying vec2 vMonde; float gTerre = 0.0;",
+        "uniform float uHumide, uGoutte, uAirT; float gMouille = 0.0, gFlaque = 0.0;", Effets3D.CIEL,
+        "float hR(vec2 p) { vec3 q = fract(mod(p, 289.0).xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }",
         "float bR(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);",
         "  return mix(mix(hR(i), hR(i + vec2(1.0, 0.0)), f.x), mix(hR(i + vec2(0.0, 1.0)), hR(i + vec2(1.0, 1.0)), f.x), f.y); }",
         s.fragmentShader].join("\n").replace("#include <map_fragment>", [
@@ -1995,9 +2003,9 @@ const Monde3D = (function () {
         "    float fiss = (1.0 - smoothstep(0.004, 0.012, fi)) * smoothstep(0.55, 0.8, bR(Q * 0.5 + 4.0)) * dans * fQ;",
         "    tr.rgb *= 1.0 - 0.45 * fiss;                                                          // fissures fines",
         "    if (uUse > 0.5) {                                                                     // bords effrités et rapiécés",
-        "      float bd = min(vUv.x, 1.0 - vUv.x), irr = 0.018 + 0.03 * bR(Q * vec2(2.0, 1.1) + 2.0);",
+        "      float bd = min(vUv.x, 1.0 - vUv.x), irr = 0.012 + 0.026 * bR(Q * vec2(2.0, 1.1) + 2.0) + 0.014 * bR(Q * 7.0 + 13.0);",
         "      float eff = 1.0 - smoothstep(irr, irr + 0.012, bd);",
-        "      tr.rgb = mix(tr.rgb, vec3(0.36, 0.34, 0.31) * (0.8 + 0.4 * bR(Q * 12.0)), eff * 0.8);",
+        "      tr.rgb = mix(tr.rgb, vec3(0.17, 0.135, 0.095) * (0.65 + 0.7 * bR(Q * 12.0)), eff * 0.85);",
         "      tr.rgb *= 1.0 - 0.12 * (1.0 - smoothstep(irr, irr + 0.06, bd)) * (1.0 - eff);",
         "    }",
         "  }",
@@ -2041,21 +2049,49 @@ const Monde3D = (function () {
         "  { vec4 b1 = texture2D(tBit, vMonde), b2 = texture2D(tBit, vMonde.yx * 0.23 + 0.37);",
         "    tr.rgb *= 1.0 + ((b1.r - 0.5) * 2.2 + (b2.r - 0.5) * 0.75) * (1.0 - gTerre); }",
         "  diffuseColor *= tr;",
+        // (v109) route mouillée : bitume assombri, flaques par endroits (surtout dans les traces des roues)
+        "  if (uHumide > 0.01) {",
+        "    vec2 pm = mod(vMonde, 512.0);",
+        "    float tas = 0.62 * bR(pm * 0.3) + 0.38 * bR(pm * 0.95 + 7.0);",
+        "    float orn = exp(-pow((vUv.x - 0.3) / 0.07, 2.0)) + exp(-pow((vUv.x - 0.7) / 0.07, 2.0));",
+        "    float seuil = mix(0.82, 0.55, uHumide);",
+        "    gFlaque = smoothstep(seuil, seuil + 0.05, tas + 0.08 * orn) * smoothstep(0.35, 0.75, uHumide);",
+        "    gMouille = uHumide;",
+        "    diffuseColor.rgb *= 1.0 - uHumide * (0.34 + 0.2 * gFlaque) * (1.0 - 0.5 * gTerre);",
+        "  }",
         "#endif"].join("\n"))
         // relief des grains à la lumière, et reflet rasant du soleil sur la chaussée
         .replace("#include <normal_fragment_maps>", [
         "#include <normal_fragment_maps>",
         "vec3 nPlat = normal; float presB = 1.0 - smoothstep(10.0, 45.0, length(vViewPosition));",
         "{ vec4 b = texture2D(tBit, vMonde); vec2 pente = (b.gb - 0.5) * 2.0 * presB * (1.0 - gTerre);",
-        "  normal = normalize(normal + mat3(viewMatrix) * vec3(-pente.x, 0.0, -pente.y)); }"].join("\n"))
+        "  normal = normalize(normal + mat3(viewMatrix) * vec3(-pente.x, 0.0, -pente.y)); }",
+        "normal = normalize(mix(normal, nPlat, max(gFlaque, 0.6 * gMouille)));       // l'eau lisse le grain",
+        "if (gFlaque > 0.0 && uGoutte > 0.05) {                                         // ronds des gouttes dans les flaques",
+        "  vec2 q = mod(vMonde, 512.0) * 3.2, c = floor(q);",
+        "  vec2 f = fract(q) - 0.5 - (vec2(hR(c), hR(c + 9.0)) - 0.5) * 0.5;",
+        "  float age = fract(uAirT * 1.3 + hR(c + 4.0)), r = length(f), front = r - age * 0.45;",
+        "  float onde = sin(front * 45.0) * (1.0 - age) * (1.0 - smoothstep(0.0, 0.09, abs(front)));",
+        "  normal = normalize(normal + mat3(viewMatrix) * vec3(f.x, 0.0, f.y) * (onde * 0.32 * uGoutte * gFlaque * presB / (r + 0.02)));",
+        "}"].join("\n"))
+        .replace("#include <output_fragment>", [
+        "#include <output_fragment>",
+        "if (gMouille > 0.0) {",
+        "  vec3 V = normalize(vViewPosition), hv = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);",
+        "  float F = 0.02 + 0.98 * pow(1.0 - clamp(dot(normal, V), 0.0, 1.0), 5.0);",
+        "  float refl = gMouille * mix(min(0.42, F * 1.3 + 0.035), min(0.85, F + 0.26), gFlaque) * (1.0 - 0.8 * gTerre);",
+        "  gl_FragColor.rgb = mix(gl_FragColor.rgb, cielVers(dot(reflect(-V, normal), hv)), refl);",
+        "  gl_FragColor.a = 1.0 - refl;",
+        "}"].join("\n"))
         .replace("#include <emissivemap_fragment>", [
         "#include <emissivemap_fragment>",
         "{ vec3 V = normalize(vViewPosition), Hs = normalize(uSolV + V);",
         "  float rasant = pow(1.0 - clamp(dot(nPlat, V), 0.0, 1.0), 4.0);",
         "  float sp = pow(max(dot(normalize(mix(nPlat, normal, 0.5)), Hs), 0.0), 28.0) * (0.05 + 0.75 * rasant);",
-        "  totalEmissiveRadiance += uSolC * sp * uBrill * (1.0 - gTerre); }"].join("\n"));
+        "  totalEmissiveRadiance += uSolC * sp * uBrill * (1.0 - gTerre);",
+        "  totalEmissiveRadiance += uCiel * (pow(rasant, 1.5) * uMiroir * (1.0 - gTerre)); }"].join("\n"));
     };
-    ruban.material.customProgramCacheKey = () => "ruban4";
+    ruban.material.customProgramCacheKey = () => "ruban6";
     ruban.frustumCulled = false;
     ruban.receiveShadow = true;
     scene.add(ruban);
@@ -2074,6 +2110,10 @@ const Monde3D = (function () {
         "void main() {",
         "  vec3 d = normalize(vDir); float h = d.y;",
         "  vec3 c = mix(uHor, uHaut, pow(max(h, 0.0), 0.55));",
+        "  c *= mix(vec3(1.0), vec3(0.8, 0.9, 1.0), smoothstep(0.25, 0.95, h));                 // (v109) zénith plus profond",
+        "  float az = dot(d.xz, uSol.xz) / max(length(d.xz) * length(uSol.xz), 0.001), beau = 1.0 - min(1.0, uCouv * 1.2);",
+        "  c *= mix(vec3(1.0), vec3(0.9, 0.95, 1.05), max(-az, 0.0) * beau * smoothstep(0.0, 0.2, h));",
+        "  c += uSolC * (max(az, 0.0) * max(az, 0.0) * exp(-abs(h) * 7.0) * 0.1 * beau);",
         "  c = mix(c, uHor * 1.03, exp(-abs(h) * 16.0) * 0.45);",
         "  if (h < 0.0) c = uHor * (1.0 - min(0.08, -h * 0.4));",
         "  float s = max(dot(d, normalize(uSol)), 0.0), clair = 1.0 - min(1.0, uCouv * 1.2);",
@@ -2106,7 +2146,7 @@ const Monde3D = (function () {
 
   let decor = [];
   function creerSoleil() {
-    soleil = new T.Mesh(new T.SphereGeometry(24, 16, 12), new T.MeshBasicMaterial({ color: 0xfff6dc, fog: false }));
+    soleil = new T.Mesh(new T.SphereGeometry(24, 16, 12), new T.MeshBasicMaterial({ color: 0xfff6dc, fog: false, toneMapped: false }));
     scene.add(soleil);
     const tl = texLueur();
     if (tl) {
@@ -2171,7 +2211,7 @@ const Monde3D = (function () {
     toits = new T.InstancedMesh(geoDecor("maison_toit") || geoMaisonToit(), new T.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }), N_MAISONS);
     const p = new T.BoxGeometry(0.12, 0.9, 0.12); p.translate(0, 0.45, 0);
     poteaux = new T.InstancedMesh(p, new T.MeshLambertMaterial({ color: 0xf4f6f8 }), N_POTEAUX);
-    Effets3D.matiere(murs.material, "bati"); Effets3D.matiere(toits.material, "bati", { pied: false });
+    Effets3D.matiere(murs.material, "bati"); Effets3D.vitres(murs.material); Effets3D.matiere(toits.material, "bati", { pied: false });
     for (const o of [murs, toits, poteaux]) { o.frustumCulled = false; o.castShadow = true; o.receiveShadow = true; scene.add(o); }
   }
 
@@ -2384,7 +2424,7 @@ const Monde3D = (function () {
   const H_CHAUS = 0.105;                    // hauteur (m, depuis la semelle) où commence la chaussette
   // (v69 suite) la tige de la chaussure monte au-dessus de la cheville : cette partie prend la couleur des chaussettes (uChaus)
   function matChaussure() {
-    const m = new T.MeshPhongMaterial({ color: 0xffffff, shininess: 60, specular: 0x3a3a3a });
+    const m = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0.05 });
     const uChaus = { value: new T.Color(0xf2f4f6) };
     m.userData.uChaus = uChaus;
     m.onBeforeCompile = (sh) => {
@@ -2402,6 +2442,7 @@ const Monde3D = (function () {
         "  vec4 diffuseColor = vec4( c, opacity );");
     };
     m.customProgramCacheKey = () => "chaus" + H_CHAUS;
+    Effets3D.brillante(m);
     return m;
   }
   // coul (coureurs virtuels) : couleurs propres { peau, maillot, bas, chaussette, cheveux } ; sinon celles de l'avatar
@@ -2687,13 +2728,13 @@ const Monde3D = (function () {
     // ----- casque : forme choisie dans STYLES_CASQUE (classique au départ), visière cachée sauf pour le modèle de chrono
     const casqueH = new T.Group();
     const C = new T.Color();
-    const coque = new T.Mesh(geoCasque("classique"), new T.MeshPhongMaterial({ color: matCasque.color, map: geoCasque("classique").userData.tex, bumpMap: geoCasque("classique").userData.tex, bumpScale: 1.6, vertexColors: true, shininess: 48, specular: 0x262626, side: T.DoubleSide }));
+    const coque = new T.Mesh(geoCasque("classique"), new T.MeshStandardMaterial({ color: matCasque.color, map: geoCasque("classique").userData.tex, bumpMap: geoCasque("classique").userData.tex, bumpScale: 1.6, vertexColors: true, roughness: 0.28, metalness: 0.05, side: T.DoubleSide }));
     coque.name = "coque";
     casqueH.add(coque);
-    const visiere = new T.Mesh(geoVisiere(), new T.MeshPhongMaterial({ color: 0x1b2230, shininess: 160, specular: 0xaab8c8, transparent: true, opacity: 0.8, side: T.DoubleSide }));
+    const visiere = new T.Mesh(geoVisiere(), verni({ color: 0x3a4a66, roughness: 0.06, metalness: 0.85, transparent: true, opacity: 0.82, side: T.DoubleSide }));
     visiere.name = "visiere"; visiere.visible = false;
     casqueH.add(visiere);
-    corps.matCasqueH = Effets3D.contour(coque.material, 0.8);
+    corps.matCasqueH = Effets3D.contour(Effets3D.brillante(coque.material), 0.8);
     // sangles : devant et derrière l'oreille, réunies sous l'oreille, puis sous le menton ; molette de serrage derrière
     for (const sg of [-1, 1]) {
       const B = [sg * 0.064, -0.05, -0.008];
@@ -2724,9 +2765,9 @@ const Monde3D = (function () {
     const gl = new T.BufferGeometry();
     gl.setAttribute("position", new T.Float32BufferAttribute(lp, 3)); gl.setAttribute("color", new T.Float32BufferAttribute(lc, 3));
     gl.setIndex(li); gl.computeVertexNormals();
-    lunettesH.add(new T.Mesh(gl, new T.MeshPhongMaterial({ vertexColors: true, shininess: 150, specular: 0xffffff, transparent: true, opacity: 0.93, side: T.DoubleSide })));
+    lunettesH.add(new T.Mesh(gl, verni({ vertexColors: true, roughness: 0.08, metalness: 0.75, transparent: true, opacity: 0.93, side: T.DoubleSide })));
     corps.verresH = { geo: gl, nv: NV, type: "orange" };
-    const noirL = new T.MeshPhongMaterial({ color: 0x15171b, shininess: 60 });
+    const noirL = verni({ color: 0x15171b, roughness: 0.3, metalness: 0.1 });
     lunettesH.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(haut), 40, 0.0032, 6, false), noirL));
     for (const sg of [-1, 1]) lunettesH.add(segment([sg * 0.0825, 0.012, -0.058], [sg * 0.079, 0.008, 0.035], 0.0028, noirL));
     lunettesH.visible = false;
@@ -3306,7 +3347,7 @@ const Monde3D = (function () {
     const tete = new T.Group();
     if (corps.casqueH) {
       const ca = corps.casqueH.clone(); ca.visible = true;
-      const coque = ca.children[0]; coque.material = Effets3D.contour(coque.material.clone(), 0.8); coque.material.color = C(P.casque); appliquerStyleCasque(ca, P.casqueStyle);
+      const coque = ca.children[0]; coque.material = Effets3D.contour(Effets3D.brillante(coque.material.clone()), 0.8); coque.material.color = C(P.casque); appliquerStyleCasque(ca, P.casqueStyle);
       const lu = corps.lunettesH.clone(); lu.visible = true;
       const verre = lu.children[0], gl = verre.geometry.clone(), v = VERRES[P.verres] || VERRES.orange, a = C(v[0]), b = C(v[1]), col = gl.attributes.color, n = corps.verresH.nv;
       for (let i = 0; i < col.count; i++) { const cc = a.clone().lerp(b, (i % (n + 1)) / n); col.setXYZ(i, cc.r, cc.g, cc.b); }
@@ -3740,8 +3781,9 @@ function jeterCoureur(c) {
     return defsVelo[id];
   }
   /* ---------- (v108) Compteur sur le guidon (écran dessiné par js/compteur.js) ----------
-     Boîtier sans marque, support en avant de la potence. En vue POV, il est agrandi et tourné vers les yeux. */
-  const TAILLES_CPT = { normal: 1.6, grand: 3.2, tres: 4 };
+     Boîtier sans marque, support en avant de la potence. Presque à plat ; en vue POV, il est agrandi. */
+  const TAILLES_CPT = { normal: 1.4, grand: 2.7, tres: 3.4 };
+  const PLAT_CPT = 0.06;                    // inclinaison de l'écran par rapport à l'horizontale, en radians (0 = à plat)
   let compteur = null;
   function arrondi(l, h, r) {
     const s = new T.Shape(), x = -l / 2, y = -h / 2;
@@ -3751,7 +3793,7 @@ function jeterCoureur(c) {
   }
   function creerCompteur() {
     const g = new T.Group(), boitier = new T.Group();
-    const coque = new T.MeshPhongMaterial({ color: 0x15171a, shininess: 60, specular: 0x333333 }), liseret = new T.MeshPhongMaterial({ color: 0xb9bec4, shininess: 90 });
+    const coque = verni({ color: 0x15171a, roughness: 0.3, metalness: 0.15 }), liseret = verni({ color: 0xb9bec4, roughness: 0.22, metalness: 0.9 });
     const plaque = (l, h, r, e, mat, z) => { const m = new T.Mesh(new T.ExtrudeGeometry(arrondi(l, h, r), { depth: e, bevelEnabled: false }), mat); m.position.z = z; m.castShadow = true; boitier.add(m); return m; };
     plaque(0.07, 0.116, 0.009, 0.014, coque, -0.014);
     plaque(0.067, 0.113, 0.008, 0.001, liseret, 0);
@@ -3759,7 +3801,7 @@ function jeterCoureur(c) {
     const tex = new T.CanvasTexture(Compteur.canvas);
     tex.anisotropy = 8;
     if (T.sRGBEncoding) tex.encoding = T.sRGBEncoding;
-    const ecran = new T.Mesh(new T.PlaneGeometry(0.06, 0.1), new T.MeshBasicMaterial({ map: tex, fog: false }));
+    const ecran = new T.Mesh(new T.PlaneGeometry(0.06, 0.1), new T.MeshBasicMaterial({ map: tex, fog: false, toneMapped: false }));
     ecran.position.set(0, 0.002, 0.0024);
     boitier.add(ecran);
     const bras = new T.Mesh(new T.BoxGeometry(0.022, 0.008, 0.085), coque);
@@ -3768,8 +3810,8 @@ function jeterCoureur(c) {
     compteur = { g, boitier, bras, tex, version: -1, ancre: [0.97, -0.48] };
     return compteur;
   }
-  // torse : vue POV (l'écran regarde la caméra, placée en `cam` dans le repère du vélo)
-  function majCompteur(torse, cam) {
+  // torse : vue POV (compteur agrandi)
+  function majCompteur(torse) {
     if (typeof Compteur === "undefined") return;
     const R = Compteur.reglages();
     if (!R.affiche) { if (compteur) compteur.g.visible = false; return; }
@@ -3779,7 +3821,7 @@ function jeterCoureur(c) {
     const y = a[0] + 0.022, z = a[1] - 0.005;
     c.boitier.position.set(0, y + (k - 1) * 0.04, z - (k - 1) * 0.032);
     c.boitier.scale.setScalar(k);
-    c.boitier.rotation.x = torse && cam ? -Math.atan2(cam[1] - c.boitier.position.y, cam[2] - c.boitier.position.z) * 0.96 : -1.15;
+    c.boitier.rotation.x = PLAT_CPT - Math.PI / 2;      // presque à plat, comme sur un vrai support de guidon
     c.bras.position.set(0, a[0] - 0.004, a[1] + 0.045);
     if (c.version !== Compteur.version()) { c.version = Compteur.version(); c.tex.needsUpdate = true; }
   }
@@ -3834,8 +3876,11 @@ function jeterCoureur(c) {
     geosPieces.set(p, g);
     return g;
   }
-  const BRILLANCE_V = { metal: [80, 0x666666], carbone: [45, 0x333333], pneu: [4, 0x080808], flanc: [6, 0x101010], noir: [30, 0x2a2a2a], guidoline: [3, 0x080808], selle: [18, 0x222222], tige: [40, 0x333333],
-    mat: [14, 0x161616], brillant_roue: [62, 0x3a3a3a], decal: [26, 0x1c1c1c], rayon: [34, 0x2c2c2c], moyeu: [40, 0x303030] };   // (v101) roues nouvelles
+  // (v109) matières des vélos : [rugosité (0 = miroir, 1 = mat), part de métal]
+  const RUGOSITE_V = { metal: [0.26, 0.9], carbone: [0.34, 0.2], pneu: [0.9, 0], flanc: [0.85, 0], noir: [0.42, 0.1], guidoline: [0.9, 0], selle: [0.62, 0], tige: [0.32, 0.2],
+    mat: [0.62, 0], brillant_roue: [0.2, 0.2], decal: [0.38, 0], rayon: [0.32, 0.8], moyeu: [0.28, 0.85] };
+  const verni = (o) => Effets3D.brillante(new T.MeshStandardMaterial(Object.assign({ envMapIntensity: 1.5 }, o)));   // surface qui reflète le ciel
+  const laque = (o) => Effets3D.brillante(new T.MeshPhysicalMaterial(Object.assign({ envMapIntensity: 1, clearcoat: 0.8, clearcoatRoughness: 0.05, specularIntensity: 0.2 }, o)));   // peinture vernie des cadres
   function construireVelo(id) {
     if (velosFaits[id] !== undefined) return velosFaits[id];
     const vd = fabriquerVelo(id);
@@ -3859,19 +3904,19 @@ function jeterCoureur(c) {
         const c8 = geo.attributes.color.array;
         let r = 0, g = 0, b = 0; for (let i = 0; i < c8.length; i += 3) { r += c8[i]; g += c8[i + 1]; b += c8[i + 2]; }
         const n = c8.length / 3 * 255; teinte = new T.Color(r / n, g / n, b / n);
-        mat = new T.MeshPhongMaterial({ vertexColors: true, shininess: def.brillant, specular: def.brillant > 40 ? 0x5a5a5a : 0x1c1c1c });
+        mat = def.brillant > 40 ? laque({ vertexColors: true, roughness: 0.45, metalness: 0 }) : verni({ vertexColors: true, roughness: 0.5, metalness: 0.08 });
       } else {
-        const b = BRILLANCE_V[p.m] || [30, 0x222222];
-        mat = new T.MeshPhongMaterial({ color: new T.Color(p.k[0], p.k[1], p.k[2]), shininess: b[0], specular: b[1] });
+        const b = RUGOSITE_V[p.m] || [0.45, 0.1];
+        mat = verni({ color: new T.Color(p.k[0], p.k[1], p.k[2]), roughness: b[0], metalness: b[1] });
         if (p.m === "tige" && def.tige === "cadre") matTige = mat;
       }
       const m = new T.Mesh(geo, mat); m.castShadow = true;
       (p.g === "cadre" ? G.cadreIn : G[p.g]).add(m);
     }
-    if (matTige && teinte) { matTige.color.copy(teinte); matTige.shininess = def.brillant; }   // tige de selle de la couleur du cadre (Dogma)
+    if (matTige && teinte) { matTige.color.copy(teinte); matTige.roughness = def.brillant > 40 ? 0.24 : 0.5; }   // tige de selle de la couleur du cadre (Dogma)
     const pedales = [G.pedale.clone(), G.pedale];
     pedales[0].scale.x = -1;                                          // pédale gauche : la droite en miroir
-    const potence = new T.Mesh(new T.BoxGeometry(0.034, 1, 0.028), new T.MeshPhongMaterial({ color: 0x0d0d0f, shininess: 40, specular: 0x333333 }));
+    const potence = new T.Mesh(new T.BoxGeometry(0.034, 1, 0.028), verni({ color: 0x0d0d0f, roughness: 0.34, metalness: 0.2 }));
     potence.castShadow = true;
     return { def, G, pedales, potence, tous: [G.cadre, G.pedalier, G.selle, G.cintre, G.socle, G.ext, pedales[0], pedales[1], potence] };
   }
@@ -3889,9 +3934,9 @@ function jeterCoureur(c) {
     const R = { av: new T.Group(), ar: new T.Group(), flancs: [] };
     for (const p of VELOS.pieces) {
       if (p.roue !== rid) continue;
-      const b = BRILLANCE_V[p.m] || [30, 0x222222];
-      const mat = new T.MeshPhongMaterial(p.c ? { vertexColors: true, shininess: b[0], specular: b[1] }
-        : { color: new T.Color(p.k[0], p.k[1], p.k[2]), shininess: b[0], specular: b[1] });
+      const b = RUGOSITE_V[p.m] || [0.45, 0.1];
+      const mat = verni(p.c ? { vertexColors: true, roughness: b[0], metalness: b[1] }
+        : { color: new T.Color(p.k[0], p.k[1], p.k[2]), roughness: b[0], metalness: b[1] });
       if (p.m === "flanc") R.flancs.push(mat);                        // flancs des pneus : couleur donnée par le vélo (beige pour le Madone)
       const geo = geoPiece(p);
       // (v101) « roues » : jante, décor, rayons et moyeu identiques à l'avant et à l'arrière (même forme pour les deux)
@@ -3960,7 +4005,7 @@ function jeterCoureur(c) {
     v.cle = cle;
     montrerVelo(vd, R);
     // (v108) le compteur suit le guidon : à la potence sur un vélo de route, entre les prolongateurs sur un vélo de chrono
-    { const clm = vd && vd.def.clm; if (typeof Compteur !== "undefined") (compteur || creerCompteur()).ancre = !r ? [0.97, -0.48] : clm ? [r.cintre[0] + 0.02, r.cintre[1] - 0.1, 0.72] : [r.cintre[0], r.cintre[1]]; }
+    { const clm = vd && vd.def.clm; if (typeof Compteur !== "undefined") (compteur || creerCompteur()).ancre = !r ? [0.97, -0.48] : clm ? [r.cintre[0] + 0.02, r.cintre[1] - 0.1, 0.85] : [r.cintre[0], r.cintre[1]]; }
     if (vd) { placerVeloDetaille(vd, r); return; }
     let segs = SEGS_VELO, selle = [0.96, 0.31], cintre = [0.97, -0.48];
     if (r) {
@@ -4556,6 +4601,7 @@ function jeterCoureur(c) {
     const pT = terrain.geometry.attributes.position, cT = terrain.geometry.attributes.color, uT = terrain.geometry.attributes.uv, sT = terrain.geometry.attributes.aSol;
     const pR = ruban.geometry.attributes.position, uvR = ruban.geometry.attributes.uv, rA = terrain.geometry.attributes.aRue;
     const rueOff = Math.floor(dCentre / 2040) * 2040;   // décalage multiple des motifs du sol de la ville (0,2 ; 0,8 ; 17 ; 24 m…) : pas de saut quand il change
+    solU.uMer.value = th.mer ? 1 : 0; solU.uRuis.value = th.ardennes ? 1 : 0;
     const large = !!route.virages;                 // vrais virages : fenêtre élargie et coupes limitées (voir preparerZone)
     if (!etape || etape === 1) { if (large) preparerZone(base); else zone.actif = false; }
     if (etape === 1) return;
@@ -4567,7 +4613,7 @@ function jeterCoureur(c) {
       let dist, h, y0;
       if (large) { dist = zone.dist[i]; _p[0] = zone.x[i]; _p[1] = zone.z[i]; h = zone.h[i]; y0 = zone.alt[i]; }
       else { dist = (base + i - DERRIERE) * PAS; posChemin(dist, _p); h = cap(dist); y0 = alt3d(dist); }
-      const cx = Math.cos(h), sz = Math.sin(h);
+      const cx = Math.cos(h), sz = Math.sin(h), ru = th.ardennes ? ruisseau(dist) : null;
       for (let j = 0; j < NC; j++) {
         let u = COLS[j], rel;
         if (large) { colonneZone(i, u, dist, y0); u = _zc[0]; rel = _zc[1]; } else rel = reliefBrut(dist, u);
@@ -4580,7 +4626,8 @@ function jeterCoureur(c) {
         pT.array[o + 2] = wz;
         uT.array[idx * 2] = wx / 10; uT.array[idx * 2 + 1] = wz / 10;
         sT.array[idx] = 1 + a;
-        rA.array[idx * 2] = dist - rueOff; rA.array[idx * 2 + 1] = u;
+        rA.array[idx * 2] = th.mer ? -u - rivage(dist) : th.ardennes ? (ru === null ? 40 : u - ru) : dist - rueOff;   // (v109) mètres au-delà du rivage, ou à côté du ruisseau
+        rA.array[idx * 2 + 1] = u;
         couleurTerrain(dist, u, rel, tmpC);
         cT.array[o] = tmpC.r; cT.array[o + 1] = tmpC.g; cT.array[o + 2] = tmpC.b;
       }
@@ -4724,7 +4771,7 @@ function jeterCoureur(c) {
     { reel: 3, dist: 35, mid: 3, far: 4, ombres: 0, ombre: 1024, foule: 1, mult: 0.65, cap: 900 },
     { reel: 0, dist: 0, mid: 4, far: 4, ombres: 0, ombre: 1024, foule: 0, mult: 0.45, cap: 720 }
   ];
-  let perf = Object.assign({}, PERF_TAB[0]), perfN = 0, qNom = "normale", qDensBase = 0.8;
+  let perf = Object.assign({}, PERF_TAB[0]), perfN = 0, qNom = "eleve", qDensBase = 0.8;
   const fouleEff = () => Math.min(fouleNiveau, perf.foule);
   function definirPerf(n) {
     n = Math.max(0, Math.min(3, n | 0));
@@ -4733,8 +4780,8 @@ function jeterCoureur(c) {
     DIST_REEL_IA = perf.dist;
     qDens = qDensBase * perf.mult;
     if (renderer) {
-      lumiere.castShadow = perf.ombres === 1 && qNom !== "legere" && qNom !== "minimale";
-      const tm = qNom === "haute" && n === 0 ? 4096 : perf.ombre, sh = lumiere.shadow;   // ombres plus fines (arbres, maisons)
+      lumiere.castShadow = perf.ombres === 1;
+      const tm = qNom === "ultra" && n === 0 ? 4096 : perf.ombre, sh = lumiere.shadow;   // ombres plus fines (arbres, maisons)
       if (sh.mapSize.x !== tm) { sh.mapSize.set(tm, tm); if (sh.map) { sh.map.dispose(); sh.map = null; } }
       taille = [0, 0, 0];
       if (!finitionActive()) finition.liberer();
@@ -4743,9 +4790,9 @@ function jeterCoureur(c) {
   }
   function definirQualite(q) {
     qNom = q;
-    qDensBase = { haute: 1, normale: 0.8, legere: 0.45, minimale: 0.45 }[q] || 0.8;
+    qDensBase = { ultra: 1, bas: 0.45 }[q] || 0.8;        // (v109) préréglages Bas, Moyen, Élevé, Ultra et Automatique
     const dpr = (typeof window !== "undefined" && window.devicePixelRatio) || 1;
-    ratioQ = { haute: Math.min(dpr, 2), normale: 1, legere: 0.7, minimale: 0.7 }[q] || 1;
+    ratioQ = { ultra: Math.min(dpr, 2), bas: 0.7 }[q] || 1;
     renderer.setPixelRatio(ratioQ);
     definirPerf(perfN);
     taille = [0, 0, 0];
@@ -5221,6 +5268,7 @@ function jeterCoureur(c) {
     const b = new T.BoxGeometry(1, 1, 1); b.translate(0, 0.5, 0);
     const r = new T.ConeGeometry(0.72, 1, 4); r.rotateY(Math.PI / 4); r.translate(0, 0.5, 0);
     villesM = new T.InstancedMesh(b, new T.MeshLambertMaterial(texFacade() ? { color: 0xffffff, map: texFacade() } : { color: 0xffffff }), N_VILLE);
+    Effets3D.vitres(villesM.material, 0.27, 2.0);
     toitsV = new T.InstancedMesh(r, new T.MeshLambertMaterial({ color: 0xffffff }), N_VILLE);
     const poteau = new T.CylinderGeometry(0.05, 0.05, 2.4, 5); poteau.translate(0, 1.2, 0);
     const toile = new T.ConeGeometry(1.25, 0.55, 8); toile.translate(0, 2.65, 0);
@@ -5299,7 +5347,7 @@ function jeterCoureur(c) {
     prisme: (w, h, l, x, y, z, c) => {
       const a = [x - w / 2, y, z - l / 2], b = [x + w / 2, y, z - l / 2], t = [x, y + h, z - l / 2];
       const a2 = [a[0], y, z + l / 2], b2 = [b[0], y, z + l / 2], t2 = [x, y + h, z + l / 2];
-      const tris = [a, t, b, b2, t2, a2, a, a2, t2, a, t2, t, b, t, t2, b, t2, b2];
+      const tris = [a, t, b, b2, t2, a2, a, a2, t2, a, t2, t, b, t, t2, b, t2, b2, a, b, b2, a, b2, a2];
       const g = new T.BufferGeometry();
       g.setAttribute("position", new T.BufferAttribute(new Float32Array(tris.flat()), 3));
       g.computeVertexNormals();
@@ -5307,6 +5355,43 @@ function jeterCoureur(c) {
     }
   };
   const BLANC = 0xffffff;
+  let humide = 0;                          // (v109) chaussée mouillée, de 0 à 1
+  /* (v109) fenêtre complète sur un mur : cadre, vitre, croisillons, appui, linteau et volets ouverts.
+     axe "x" ou "z" = direction vers laquelle le mur regarde, s = sens (+1 ou -1) ; a = place du mur sur cet axe, b = place le long du mur */
+  function fenetre3(p, axe, s, a, y, b, l, h, volets) {
+    const B = (ep, haut, large, da, dy, db, c) => {
+      const x = a + s * da, z = b + db;
+      p.push(axe === "x" ? P3.boite(ep, haut, large, x, y + dy, z, c) : P3.boite(large, haut, ep, z, y + dy, x, c));
+    };
+    B(0.08, h + 0.16, l + 0.16, 0.02, -0.08, 0, 0xe4ddcf);
+    B(0.08, h, l, 0.04, 0, 0, 0x34485c);
+    B(0.04, h, 0.06, 0.09, 0, 0, 0xe4ddcf); B(0.04, 0.06, l, 0.09, h * 0.62, 0, 0xe4ddcf);
+    B(0.24, 0.1, l + 0.3, 0.08, -0.18, 0, 0xb4ac9c); B(0.14, 0.18, l + 0.34, 0.04, h + 0.08, 0, 0xa39b8c);
+    if (volets !== undefined) for (const c of [-1, 1]) {
+      B(0.07, h + 0.06, l * 0.5, 0.07, -0.03, c * (l * 0.75 + 0.1), volets);
+      for (const k of [0.2, 0.75]) B(0.03, 0.07, l * 0.46, 0.115, h * k, c * (l * 0.75 + 0.1), 0x453a30);
+    }
+  }
+  // maison : murs (couleur de la famille), soubassement, porte et marche, fenêtres sur la façade et les pignons, corniche, toit débordant, cheminée
+  function maison3(o) {
+    const { l, h, p, toit, coulToit, volets, etages } = o, parts = [], X = l / 2, Z = p / 2;
+    parts.push(P3.boite(l, h, p, 0, 0, 0, BLANC), P3.boite(l + 0.14, 0.65, p + 0.14, 0, -0.05, 0, 0x8f887b), P3.boite(l + 0.22, 0.2, p + 0.22, 0, h - 0.18, 0, 0x8c7f6c));
+    parts.push(P3.prisme(l + 0.8, toit, p + 0.7, 0, h, 0, coulToit), P3.boite(0.28, 0.14, p + 0.72, 0, h + toit - 0.09, 0, 0x6a4a3c));
+    for (const s of [-1, 1]) parts.push(P3.boite(0.14, 0.1, p + 0.7, s * (X + 0.38), h - 0.02, 0, 0x6f6a63));    // gouttières
+    for (const s of [-1, 1]) parts.push(P3.prisme(l - 0.05, toit * (l - 0.05) / (l + 0.8), 0.06, 0, h, s * (Z + 0.33), BLANC));   // pignons
+    for (let e = 0; e < etages.length; e++) {
+      const y = etages[e];
+      for (const z of [-p * 0.29, p * 0.29]) fenetre3(parts, "x", 1, X, y, z, 0.95, 1.25, volets);
+      if (e > 0) fenetre3(parts, "x", 1, X, y, 0, 0.95, 1.25, volets);
+      for (const s of [-1, 1]) fenetre3(parts, "z", s, s * Z, y, 0, 0.9, 1.2, volets);
+      for (const z of [-p * 0.22, p * 0.22]) fenetre3(parts, "x", -1, -X, y, z, 0.9, 1.2);
+    }
+    parts.push(P3.boite(0.1, 2.45, 1.4, X + 0.02, 0, 0, 0xd8d0c0), P3.boite(0.08, 2.25, 1.1, X + 0.06, 0.1, 0, 0x5a3b2a), P3.boite(0.55, 0.14, 1.6, X + 0.25, 0, 0, 0xa7a094));
+    parts.push(P3.boite(0.05, 0.07, 0.07, X + 0.12, 1.15, 0.38, 0xd8b45a));
+    parts.push(P3.boite(0.85, toit * 0.75 + 0.7, 0.85, l * 0.22, h + toit * 0.2, p * 0.28, 0x8d857a), P3.boite(1.05, 0.14, 1.05, l * 0.22, h + toit * 0.95 + 0.7, p * 0.28, 0x6f6a64));
+    for (const x of [-0.17, 0.17]) parts.push(P3.cyl(0.11, 0.13, 0.35, 8, l * 0.22 + x, h + toit * 0.95 + 0.84, p * 0.28, 0xa0522d));
+    return fusionnerCouleur(parts);
+  }
   const familles = [];
   const courbure = (d) => cap(d + 4) - cap(d - 4);       // virage (radians sur 8 m) : > 0 à droite
   function definirFamilles() {
@@ -5431,10 +5516,7 @@ function jeterCoureur(c) {
         return { d, u, e: 0.5 + 0.9 * H(k, 27), rot: H(k, 28) * 6.28 };
       } });
     // ----- Ardennes : villages de pierre grise aux toits d'ardoise (route.villes), sur un ou deux rangs le long de la route -----
-    familles.push({ bati: true, theme: "ardennes", pas: 13, n: 70, geo: () => fusionnerCouleur([
-      boite(7, 4.6, 9.5, 0, 0, 0, BLANC), prisme(7.6, 3.6, 10.1, 0, 4.6, 0, 0x3a3f47), boite(0.9, 1.4, 0.9, 1.8, 7.0, 2.6, 0x7d7a74),
-      boite(0.12, 1.2, 1.0, 3.52, 1.2, -2.4, 0x2a3038), boite(0.12, 1.2, 1.0, 3.52, 1.2, 2.4, 0x2a3038),
-      boite(0.12, 1.2, 1.0, 3.52, 3.0, -2.4, 0x2a3038), boite(0.12, 1.2, 1.0, 3.52, 3.0, 2.4, 0x2a3038), boite(0.12, 2.1, 1.1, 3.52, 0, 0, 0x5a3b2a)]),
+    familles.push({ bati: true, theme: "ardennes", pas: 13, n: 70, geo: () => maison3({ l: 7, h: 5, p: 9.5, toit: 3.5, coulToit: 0x3a3f47, volets: 0x7a3a32, etages: [1.05, 3.05] }),
       regle: (k) => {
         const d = k * 13 + H(k, 30) * 4;
         if (ville(d) < 0.5 || H(k, 31) < 0.15) return null;
@@ -5457,7 +5539,10 @@ function jeterCoureur(c) {
         const d = k * 23 + H(k, 43) * 15, s = H(k, 44) < 0.5 ? -1 : 1, u = s * (24 + Math.pow(H(k, 45), 1.2) * 140);
         return ville(d) > 0.3 ? null : { d, u, e: 0.75 + 0.5 * H(k, 46), rot: H(k, 47) * 6.28 };
       } });
-    familles.push({ theme: "toscane", pas: 1, n: 560, geo: () => fusionnerCouleur([boite(0.5, 1.05, 6.2, 0, 0, 0, 0x5e7d33), boite(0.08, 1.35, 0.08, 0, 0, -3.05, 0x6b5a45)]),
+    familles.push({ theme: "toscane", pas: 1, n: 560, geo: () => { const p = [boite(0.08, 1.35, 0.08, 0, 0, -3.05, 0x6b5a45), boite(0.08, 1.35, 0.08, 0, 0, 0, 0x6b5a45), boite(0.03, 0.03, 6.2, 0, 0.72, 0, 0x6b5a45)];   // (v109) ceps feuillus au lieu d'un bloc
+        for (let i = 0; i < 12; i++) p.push(boule(0.34, 0.85 + 0.35 * hash(i * 2.3), 0.8 + 0.5 * hash(i * 4.9), 1, (hash(i * 7.1) - 0.5) * 0.18, 0.74 + 0.16 * hash(i * 3.3), -2.85 + i * 0.52, [0x5e7d33, 0x6c8c38, 0x527029][i % 3]));
+        for (let i = 0; i < 6; i++) p.push(boite(0.06, 0.6, 0.06, 0, 0, -2.6 + i * 1.04, 0x5a4634));
+        return fusionnerCouleur(p); },
       regle: (k) => {                                     // vignes : 7 rangs parallèles à la route, par parcelles de 150 m
         const d = Math.floor(k / 7) * 7 + 3, rang = ((k % 7) + 7) % 7, bd = Math.floor(d / 150);
         if (hash(bd * 2.7 + 4) > 0.55 || ville(d) > 0.1 || secteur(d)) return null;
@@ -5484,10 +5569,7 @@ function jeterCoureur(c) {
         const tons = [0xe8cfa2, 0xdcb98a, 0xf0dcb8, 0xd4a878];
         return { d, u, rot: s > 0 ? Math.PI : 0, e: 0.9 + 0.2 * H(k, 55), col: tons[Math.floor(H(k, 56) * 4)] };
       } });
-    familles.push({ bati: true, theme: "toscane", pas: 12, n: 70, geo: () => fusionnerCouleur([                 // maisons des villages : façades ocre, volets verts, tuiles
-      boite(7, 6.5, 9, 0, 0, 0, BLANC), prisme(7.6, 1.8, 9.6, 0, 6.5, 0, 0xb5603a),
-      boite(0.12, 1.3, 0.9, 3.52, 1.3, -2.4, 0x4c6b45), boite(0.12, 1.3, 0.9, 3.52, 1.3, 2.4, 0x4c6b45), boite(0.12, 1.3, 0.9, 3.52, 3.9, -2.4, 0x4c6b45), boite(0.12, 1.3, 0.9, 3.52, 3.9, 2.4, 0x4c6b45),
-      boite(0.12, 2.3, 1.2, 3.52, 0, 0, 0x5a3b2a)]),
+    familles.push({ bati: true, theme: "toscane", pas: 12, n: 70, geo: () => maison3({ l: 7, h: 6.5, p: 9, toit: 1.9, coulToit: 0xb5603a, volets: 0x4c6b45, etages: [1.15, 3.9] }),   // maisons des villages : façades ocre, volets verts, tuiles
       regle: (k) => {
         const d = k * 12 + H(k, 57) * 3;
         if (ville(d) < 0.5 || H(k, 58) < 0.1) return null;
@@ -5722,12 +5804,6 @@ function jeterCoureur(c) {
         if (lave && (ville(d) > 0.3 || (u < 0 && -u > rivage(d) - 4))) return null;
         return { d, u, e: (0.7 + 1.3 * H(k, 64)) * (lave ? 2.2 : 1), rot: H(k, 65) * 6.28, col: themeNom === "lanzarote" ? [0x5a3226, 0x2c2522, 0x7a4430][Math.floor(H(k, 66) * 3)] : themeNom === "kona" ? [0x2a2624, 0x35302c, 0x221e1c][Math.floor(H(k, 66) * 3)] : themeNom === "desert" ? [0xc9955f, 0xb07a4a, 0xd8b07a][Math.floor(H(k, 66) * 3)] : [0x9a9a96, 0x86837d, 0xaaa69e][Math.floor(H(k, 66) * 3)] };
       } });
-    familles.push({ theme: "desert", pas: 9, n: 75, geo: () => fusionnerCouleur([boule(1, 0.9, 0.16, 2.6, 0, 0, 0, 0xe8cb92, 1)]),       // sable poussé sur le bord de la route
-      regle: (k) => {
-        if (H(k, 70) > 0.6) return null;
-        const d = k * 9 + H(k, 71) * 5, s = H(k, 72) < 0.5 ? -1 : 1;
-        return { d, u: s * (4.0 + H(k, 73) * 0.7), e: 0.7 + 0.7 * H(k, 74), rot: (H(k, 75) - 0.5) * 0.3, dy: -0.04 };
-      } });
     familles.push({ themes: ["campagne", "montagne", "mer", "ardennes"], partout: true, pas: 5, n: 140, geo: () => fusionnerCouleur([                   // congères de neige
       boule(1, 0.75, 0.32, 2.3, 0, 0, 0, 0xf6f9fc, 1), boule(0.6, 1, 0.4, 1.4, 0.3, 0.05, 0.9, 0xeef3f8, 1)]),
       regle: (k) => {
@@ -5795,13 +5871,14 @@ function jeterCoureur(c) {
     sol({ themes: FORET, pas: 70, n: 9, dens: 0.4, u0: 7, uw: 10,                                                  // 6. tas de bûches
       geo: () => { const p = []; for (let r = 0; r < 3; r++) for (let i = 0; i < 4 - r; i++) p.push(baton(0.13, 0.13, 1.2, 7, (i - (3 - r) / 2) * 0.27, 0.13 + r * 0.23, 0, Math.PI / 2, Math.PI / 2, [0x7a5a3c, 0x8a6844, 0x6d4f33][(i + r) % 3])); return fusionnerCouleur(p); } });
     sol({ themes: ["ardennes", "montagne"], saisons: NH, pas: 3, n: 110, dens: 0.5, taches: 0, ombre: false,         // 7. plaques de mousse
-      geo: () => bouquet(5, 0.5, (x, z, i) => [boule(0.22, 1.4, 0.22, 1.1, x, 0, z, [0x4f7d33, 0x5f8f3a, 0x3f6a2c][i % 3], 1)]) });
+      geo: () => bouquet(5, 0.5, (x, z, i) => [boule(0.22, 1.4, 0.22, 1.1, x, 0, z, [0x3f5f28, 0x4a6c2e, 0x34521f][i % 3], 1)]) });
     sol({ themes: ["ardennes", "montagne"], pas: 14, n: 40, dens: 0.45, u0: 6, uw: 30,                              // 8. rochers moussus
       geo: () => fusionnerCouleur([boule(0.6, 1.3, 0.7, 1, 0, 0.15, 0, 0x8a8780, 1), boule(0.45, 1.4, 0.35, 1.1, 0.05, 0.5, 0, 0x55803a, 1)]) });
     sol({ themes: VERTS, partout: true, saisons: ["automne"], pas: 1.6, n: 220, dens: 0.65, ombre: false,          // 9. feuilles mortes
       geo: () => bouquet(14, 0.7, (x, z, i) => [boule(0.07, 1, 0.12, 0.7, x, 0.01, z, [0xc8642a, 0xd9952f, 0xa8452a, 0xe0b440, 0x8a5a2a][i % 5])]) });
     sol({ themes: ["ardennes", "campagne"], saisons: NH, pas: 8, n: 60, dens: 0.4, u0: 5.5, uw: 18, taches: -0.4,    // 10. ronces et mûres
-      geo: () => { const p = [boule(0.5, 1.3, 0.6, 1, 0, 0.25, 0, 0x335a2a, 1), boule(0.35, 1.2, 0.6, 1, 0.5, 0.2, 0.25, 0x3f6a30, 1)];
+      geo: () => { const p = [boule(0.28, 1.4, 0.7, 1, 0.1, 0.14, 0, 0x2c4a22, 1)];
+        for (let i = 0; i < 46; i++) { const a = i * 2.4, r = 0.12 + 0.62 * hash(i * 3.1), y = 0.1 + (0.55 - r * 0.45) * hash(i * 7.7); p.push(boule(0.12, 1.2, 0.35, 0.8, Math.cos(a) * r + 0.1, y, Math.sin(a) * r * 0.7, [0x335a2a, 0x3f6a30, 0x4a7a36][i % 3])); }
         for (let i = 0; i < 9; i++) { const a = i * 2.4; p.push(boule(0.03, 1, 1, 1, Math.cos(a) * 0.55, 0.3 + 0.12 * hash(i), Math.sin(a) * 0.35, i % 3 ? 0x1f1530 : 0x8a1f2e)); }
         return fusionnerCouleur(p); } });
 
@@ -5855,7 +5932,8 @@ function jeterCoureur(c) {
       geo: () => fusionnerCouleur([boule(0.3, 1, 0.45, 1, 0, 0, 0, 0x5a4130, 1), boule(0.08, 1, 0.6, 1, 0.3, 0.01, 0.1, 0x4f3828), boule(0.06, 1, 0.6, 1, -0.25, 0.01, -0.2, 0x63493a)]) });
     sol({ themes: ["ardennes", "montagne"], pas: 40, n: 14, dens: 0.4, u0: 7, uw: 20,                                // 27. fourmilières
       geo: () => fusionnerCouleur([boule(0.6, 1, 0.75, 1, 0, 0, 0, 0x6b5233, 1), boule(0.35, 1, 0.6, 1, 0.1, 0.25, 0.05, 0x7a6040, 1)]) });
-    sol({ themes: VERTS, partout: true, saisons: NH, pas: 12, n: 40, dens: 0.35, u0: 4.4, uw: 10, e0: 0.6, ew: 1.2, ombre: false, dy: 0.015,  // 28. flaques d'eau
+    sol({ themes: VERTS, partout: true, saisons: NH, pas: 12, n: 40, dens: 0.35, u0: 4.4, uw: 10, e0: 0.6, ew: 1.2, ombre: false, dy: 0.015,  // 28. flaques d'eau (v109 : après la pluie seulement)
+      ici: () => humide > 0.25,
       geo: () => fusionnerCouleur([boule(1, 1, 0.02, 0.7, 0, 0, 0, 0x4c5a66, 1), boule(0.6, 1, 0.025, 0.8, 0.5, 0, 0.2, 0x56646f, 1)]) });
     sol({ themes: VERTS, partout: true, saisons: ["hiver"], pas: 12, n: 40, dens: 0.4, u0: 4.4, uw: 10, e0: 0.6, ew: 1.2, ombre: false, dy: 0.015,  // 29. plaques de glace
       geo: () => fusionnerCouleur([boule(1, 1, 0.02, 0.7, 0, 0, 0, 0xcfe3ef, 1), boule(0.6, 1, 0.025, 0.8, 0.5, 0, 0.2, 0xe2eef5, 1)]) });
@@ -5903,8 +5981,6 @@ function jeterCoureur(c) {
       geo: () => { const p = [boule(0.18, 1.4, 0.7, 1, 0, 0.1, 0, 0xece4d0, 1), baton(0.03, 0.03, 1.1, 5, 0.75, 0.04, 0, Math.PI / 2, 0, 0xe2d9c2)];
         for (let i = 0; i < 4; i++) p.push(baton(0.018, 0.018, 0.5, 4, 0.45 + i * 0.16, 0.06, 0.15, Math.PI / 2, Math.PI / 2 - 0.3, 0xe8e0cc));
         return fusionnerCouleur(p); } });
-    sol({ themes: ["desert"], pas: 5, n: 90, dens: 0.55, u0: 4.6, uw: 30, cols: [0xe3b878, 0xd9ab68, 0xe8c48a], ombre: false,  // 42. rides de sable
-      geo: () => { const p = []; for (let i = 0; i < 5; i++) p.push(boule(1, 1.6, 0.06, 0.12, 0, 0, (i - 2) * 0.35, 0xffffff, 1)); return fusionnerCouleur(p); } });
     sol({ themes: ["desert"], pas: 15, n: 30, dens: 0.4, u0: 6, uw: 25, e0: 1, ew: 1, ombre: false, dy: -0.01,         // 43. terre craquelée
       geo: () => { const p = []; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) p.push(boite(0.4 + 0.06 * hash(i * 4 + j), 0.03, 0.4 + 0.06 * hash(j * 4 + i + 9), (i - 1.5) * 0.47 + (hash(i + j * 9) - 0.5) * 0.05, 0, (j - 1.5) * 0.47, [0xc9a777, 0xbf9c6c, 0xd2b283][(i + j) % 3])); return fusionnerCouleur(p); } });
 
@@ -5921,7 +5997,7 @@ function jeterCoureur(c) {
       // brille : objet lumineux (ampoules, néons) ; halo : lumière posée sur le sol, ajoutée à ce qui est dessous
       const matF = f.halo ? new T.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, transparent: true, blending: T.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })
         : f.brille ? new T.MeshBasicMaterial({ color: 0xffffff, vertexColors: true }) : new T.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
-      if (f.bati) Effets3D.matiere(matF, "bati");
+      if (f.bati) Effets3D.vitres(Effets3D.matiere(matF, "bati"));
       f.mesh = f.veg ? instVegetation(f.geo(), nb, false) : new T.InstancedMesh(f.geo(), matF, nb);
       if (f.halo || f.brille) f.ombre = false;
       f.mesh.frustumCulled = false; f.mesh.castShadow = f.ombre !== false; f.mesh.receiveShadow = !f.halo; f.mesh.visible = false;
@@ -5999,12 +6075,61 @@ function jeterCoureur(c) {
   let tH0 = null;   // texture d'herbe du sol (gardée : la ville de nuit retire la texture du sol)
   let matTerPlaine = null, matTerMontagne = null, fond = null, fondMat = null, fondStyle = "__";
   // détails du sol (creerTerrain) : couleur de la terre nue, part de terre (moins sous la neige), herbe sèche (pas dans le sable ni la lave), bord de l'asphalte
-  const rubU = { uSect: null, uNS: { value: 0 }, uLoop: { value: 0 }, uUse: { value: 1 }, uBrill: { value: 0.5 } };   // uUse : usure de la route (1 campagne, 0 = route de ville avec trottoirs)   // secteurs de chemin blanc dessinés sur la route (Toscane)
-  const solU = { uTerre: { value: null }, uTerreK: { value: 1 }, uSec: { value: 1 }, uDemi: { value: DEMI }, uVille: { value: 0 } };
+  const rubU = { uSect: null, uNS: { value: 0 }, uLoop: { value: 0 }, uUse: { value: 1 }, uBrill: { value: 0.5 }, uHumide: { value: 0 }, uGoutte: { value: 0 } };   // uUse : usure de la route (1 campagne, 0 = route de ville avec trottoirs)   // secteurs de chemin blanc dessinés sur la route (Toscane)
+  const solU = { uMer: { value: 0 }, uRuis: { value: 0 }, uTerre: { value: null }, uTerreK: { value: 1 }, uSec: { value: 1 }, uDemi: { value: DEMI }, uVille: { value: 0 } };
   // (v69) sol de la ville de nuit (critérium), dessiné pixel par pixel d'après vRue = (distance le long de la route, écart signé à l'axe) :
   // trottoir de dalles jusqu'aux façades, pavés entre les immeubles, rue de derrière (asphalte, trottoirs, axe en pointillés), puis quartiers
   // au loin en damier de 128 m (rues, places dallées, parcs, cours) ; lumière des vitrines et des lampadaires ajoutée au sol (totalEmissiveRadiance).
   // Toutes les tailles divisent 2040 m (décalage `rueOff`), les identifiants de cases sont repliés pour ne pas changer quand il change.
+  // (v109) la mer, dessinée pixel par pixel : vRue.x = mètres au-delà du rivage ; vagues, reflet du ciel plus fort en biais, éclats du soleil, écume
+  // (v109) ruisseau : berge de terre et de cailloux, puis eau sombre qui reflète le ciel (vRue.x = mètres à côté de son axe)
+  const RUISSEAU_SOL = [
+    "if (uRuis > 0.5 && abs(vRue.x) < 3.6) {",
+    "  float t = uAirT, e = abs(vRue.x + (bS(solP * 0.35 + 5.0) - 0.5) * 1.1);",
+    "  float berge = 1.0 - smoothstep(1.6, 2.6, e + (bS(solP * 1.6) - 0.5) * 0.9), eau = 1.0 - smoothstep(1.05, 1.3, e);",
+    "  float lumB = dot(gl_FragColor.rgb, vec3(0.3, 0.6, 0.1));",
+    "  gl_FragColor.rgb = mix(gl_FragColor.rgb, lumB * vec3(1.05, 0.88, 0.66) * (0.7 + 0.6 * bS(solP * 5.0)), berge * 0.85);",
+    "  if (eau > 0.0) {",
+    "    float d = 0.15, h0 = vagueS(solP * 3.0, t, 1.0);",
+    "    vec2 g = vec2(vagueS((solP + vec2(d, 0.0)) * 3.0, t, 1.0) - h0, vagueS((solP + vec2(0.0, d)) * 3.0, t, 1.0) - h0) / d;",
+    "    vec3 n = normalize(mat3(viewMatrix) * vec3(-g.x * 0.1, 1.0, -g.y * 0.1)), V = normalize(vViewPosition), hv = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);",
+    "    float F = clamp(0.03 + 0.97 * pow(1.0 - max(dot(n, V), 0.0), 4.0), 0.1, 0.6);",
+    "    vec3 col = mix(vec3(0.09, 0.14, 0.11), vec3(0.04, 0.09, 0.10), 1.0 - smoothstep(0.0, 0.9, e)) * uJour;",
+    "    col = mix(col, cielVers(abs(dot(reflect(-V, n), hv)) + 0.1), F);",
+    "    col += uSolC * pow(max(dot(n, normalize(uSolV + V)), 0.0), 300.0) * 1.5 * uClair;",
+    "    gl_FragColor.rgb = mix(gl_FragColor.rgb, col, eau);",
+    "    gl_FragColor.a = 1.0 - eau * F;",
+    "  }",
+    "}"].join("\n");
+  const MER_SOL = [
+    "#include <output_fragment>",
+    "if (uMer > 0.5 && vRue.x > -7.0) {",
+    "  float t = uAirT;",
+    "  float ex = vRue.x + (bS(solP * 0.22 + 3.0) - 0.5) * 2.4 + 0.7 * sin(t * 0.8 + solP.x * 0.07 + solP.y * 0.05);",
+    "  float eau = smoothstep(-0.25, 0.35, ex);",
+    "  float lumS = dot(gl_FragColor.rgb, vec3(0.3, 0.6, 0.1));                       // plage : sable sec puis sable mouillé",
+    "  vec3 sable = lumS * vec3(1.75, 1.38, 0.82) * mix(1.0, 0.62, smoothstep(-1.4, -0.1, ex));",
+    "  gl_FragColor.rgb = mix(gl_FragColor.rgb, sable, smoothstep(-4.5, -2.6, ex + (bS(solP * 0.8) - 0.5) * 1.6));",
+    "  if (eau > 0.0) {",
+    "    float dist = length(vViewPosition), fin = 1.0 - smoothstep(18.0, 60.0, dist), e = 0.18;",
+    "    float h0 = vagueS(solP, t, fin);",
+    "    vec2 g = vec2(vagueS(solP + vec2(e, 0.0), t, fin) - h0, vagueS(solP + vec2(0.0, e), t, fin) - h0) / e;",
+    "    g *= 0.75 / (1.0 + dist / 140.0);",
+    "    vec3 n = normalize(mat3(viewMatrix) * vec3(-g.x, 1.0, -g.y)), V = normalize(vViewPosition), hv = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);",
+    "    float F = clamp(0.02 + 0.98 * pow(1.0 - max(dot(n, V), 0.0), 5.0), 0.04, 0.46);",
+    "    float prof = smoothstep(4.0, 70.0, vRue.x);",
+    "    vec3 col = mix(vec3(0.02, 0.50, 0.52), vec3(0.003, 0.11, 0.42), prof) * uJour * (0.85 + 0.2 * h0);",
+    "    col = mix(col, cielVers(abs(dot(reflect(-V, n), hv)) + 0.14), F);",
+    "    float sp = max(dot(n, normalize(uSolV + V)), 0.0);",
+    "    col += uSolC * (pow(sp, 420.0) * 3.0 + pow(sp, 60.0) * 0.12) * uClair;",
+    "    float ecume = (1.0 - smoothstep(0.1, 2.4, ex)) * smoothstep(0.28, 0.72, bS(solP * 1.7 + vec2(t * 0.3, 0.0)));",
+    "    float rouleau = ex - 6.5 + 2.2 * sin(t * 0.7 + solP.x * 0.045 - solP.y * 0.03);",
+    "    ecume = max(ecume, 0.7 * (1.0 - smoothstep(0.15, 0.9, abs(rouleau))) * smoothstep(0.4, 0.75, bS(solP * 0.9 + 11.0)));",
+    "    col = mix(col, vec3(0.82, 0.86, 0.88) * uJour, ecume);",
+    "    gl_FragColor.rgb = mix(gl_FragColor.rgb, col, eau);",
+    "    gl_FragColor.a = 1.0 - eau * F * (1.0 - ecume);                         // part reflétante (reflets de l'écran)",
+    "  }",
+    "}"].join("\n");
   const VILLE_SOL = [
     "    if ( uVille > 0.5 ) {",
     "      float dd = vRue.x, uu = vRue.y, a = abs( uu ), cote = step( 0.0, uu );",
@@ -6152,6 +6277,7 @@ function jeterCoureur(c) {
     const e = ETATS_METEO[meteoEtat];
     meteoVal.couv = e.couv; meteoVal.brume = e.brume; meteoVal.pluie = e.pluie;
     meteoTimer = 0; meteoDuree = dureeMeteo();
+    humide = Math.min(1, meteoVal.pluie * 1.1); rubU.uHumide.value = humide; rubU.uGoutte.value = meteoVal.pluie;
     appliquerMeteo();
   }
   function memoriserCiel(haut, hor, brume, soleilCoul, lum, hem) {
@@ -6160,7 +6286,25 @@ function jeterCoureur(c) {
     baseCiel.lum = lum; baseCiel.hemi = hem;
   }
   let tmpGH = null, tmpGB = null;
-  let tmpSol = null, rimBase = 1;
+  let tmpC3 = null, tmpSol = null, rimBase = 1, sonde = null, reflets = null, ombreFine = null;
+  // (v109) le cycliste sort de l'ombre générale pour avoir la sienne, et reçoit les ombres du décor (arbres, maisons)
+  const avecOmbreFine = new WeakSet(), centreOmbre = { c: null, d: null };
+  function majOmbreFine() {
+    if (!ombreFine) return;
+    if (!lumiere.castShadow) { ombreFine.couper(); return; }
+    cycliste.traverse((o) => {
+      if (!o.isMesh || o.userData.sansOmbre) return;
+      o.layers.enable(3); o.castShadow = false; o.receiveShadow = true;
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        if (m && !avecOmbreFine.has(m) && (m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshStandardMaterial)) { Effets3D.ombreProche(m); m.needsUpdate = true; avecOmbreFine.add(m); }
+      }
+    });
+    if (!centreOmbre.c) { centreOmbre.c = new T.Vector3(); centreOmbre.d = new T.Vector3(); }
+    cycliste.updateWorldMatrix(true, false); camera.updateMatrixWorld();
+    centreOmbre.c.set(0, 0.85, 0).applyMatrix4(cycliste.matrixWorld);
+    centreOmbre.d.copy(lumiere.position).sub(lumiere.target.position).normalize();
+    ombreFine.rendre(renderer, scene, centreOmbre.c, centreOmbre.d, camera);
+  }
   function appliquerMeteo() {
     if (!tmpSol && T) tmpSol = new T.Vector3();
     if (!tmpGH && T) { tmpGH = new T.Color(); tmpGB = new T.Color(); }
@@ -6175,9 +6319,15 @@ function jeterCoureur(c) {
     renderer.setClearColor(scene.fog.color);
     scene.fog.near = Math.max(6, th.fogProche * PORTEE * (1 - 0.88 * b) * (1 - 0.3 * p));
     scene.fog.far = Math.max(80, th.fogLoin * PORTEE * (1 - 0.8 * b) * (1 - 0.4 * p));
-    lumiere.intensity = baseCiel.lum * (1 - 0.62 * g);
+    lumiere.intensity = baseCiel.lum * (1 - 0.62 * g) * (nuit ? 1 : 1.5);   // (v109) soleil plus fort : la courbe « cinéma » retient les excès
     lumiere.color.copy(baseCiel.soleil).lerp(GB, g * 0.5);
-    hemiBase = baseCiel.hemi * (1 + 0.3 * g);
+    if (!nuit && !th.desert && !th.kona && saison !== "ete") {              // (v109) la saison colore le soleil
+      lumiere.color.lerp(tmpC.set(saison === "hiver" ? 0xd6e4ff : saison === "automne" ? 0xffc078 : 0xfff6ea), saison === "printemps" ? 0.2 : 0.3);
+      if (saison === "hiver") lumiere.intensity *= 0.88;
+    }
+    const ambiante = baseCiel.hemi * (1 + 0.3 * g);
+    hemiBase = nuit ? ambiante : ambiante * 0.35;   // de jour, le reste de la lumière ambiante vient du ciel (sonde)
+    renderer.toneMappingExposure = nuit ? 0.92 : 1.12;   // la nuit (ville) garde son éclairage d'origine
     hemi.intensity = hemiBase;
     if (soleil) { soleil.visible = g < 0.6; }
     if (lueur) { lueur.material.opacity = 0.85 * Math.max(0, 1 - g * 1.4); lueur.visible = g < 0.7; }
@@ -6192,9 +6342,15 @@ function jeterCoureur(c) {
     const clair = Math.max(0, 1 - g * 1.4), bas = Math.max(0, Math.min(1, (0.55 - SUN.y) / 0.3));
     Effets3D.halo.value = nuit ? 0 : (0.15 + 0.85 * bas) * clair * (1 - 0.7 * b);
     rubU.uBrill.value = nuit ? 0.12 : (0.35 + 0.65 * bas) * clair;
-    if (ruban && ruban.material && ruban.material.color) ruban.material.color.setScalar(1 - 0.3 * p);
     if (fondMat) fondMat.color.setScalar(1 - 0.35 * g);
     colorerCiel();
+    if (sonde) sonde.regler({ haut: th.haut, horizon: th.horizon, sol: hemi.groundColor, soleil: lumiere.color, dir: tmpSol.set(SUN.x, SUN.y, SUN.z), clair: nuit ? 0 : clair, force: nuit ? 0 : ambiante * 0.65 * 0.9 });
+    Effets3D.trans.value = nuit ? 0 : 0.25 + 0.75 * clair;
+    if (reflets) reflets.regler({ haut: th.haut, horizon: th.horizon, sol: hemi.groundColor, soleil: lumiere.color, dir: tmpSol.set(SUN.x, SUN.y, SUN.z), clair: nuit ? 0 : clair, nuit });
+    if (rubU.uCiel) { rubU.uCiel.value.copy(th.horizon).lerp(th.haut, 0.3); rubU.uMiroir.value = nuit ? 0.5 : 0.32; }
+    // (v109) ce que reflètent l'eau, la route mouillée et les vitres
+    Effets3D.air.uCielH.value.copy(th.horizon); Effets3D.air.uCielZ.value.copy(th.haut);
+    Effets3D.air.uJour.value = nuit ? 0.12 : 1 - 0.45 * g; Effets3D.air.uClair.value = nuit ? 0 : clair;
     meteoApp.couv = g; meteoApp.brume = b; meteoApp.pluie = p;
   }
   function creerPluie() {
@@ -6245,6 +6401,10 @@ function jeterCoureur(c) {
     meteoVal.brume += (cible.brume - meteoVal.brume) * k;
     meteoVal.pluie += (cible.pluie - meteoVal.pluie) * k;
     if (Math.abs(meteoVal.couv - meteoApp.couv) > 0.012 || Math.abs(meteoVal.brume - meteoApp.brume) > 0.012 || Math.abs(meteoVal.pluie - meteoApp.pluie) > 0.012) appliquerMeteo();
+    // (v109) la route se mouille vite et sèche lentement
+    const mouille = Math.min(1, meteoVal.pluie * 1.1);
+    humide += (mouille - humide) * (1 - Math.exp(-dt / (mouille > humide ? 15 : 90)));
+    rubU.uHumide.value = humide < 0.01 ? 0 : humide; rubU.uGoutte.value = meteoVal.pluie;
     // éclairs
     if (cible.eclairs && meteoVal.pluie > 0.6) {
       eclairProchain -= dt;
@@ -6282,14 +6442,19 @@ function jeterCoureur(c) {
     const sc = lumiere.shadow.camera;
     sc.left = -95; sc.right = 95; sc.top = 95; sc.bottom = -95; sc.near = 1; sc.far = 420;
     if (sc.updateProjectionMatrix) sc.updateProjectionMatrix();
-    lumiere.shadow.bias = -0.0004; lumiere.shadow.normalBias = 0.6;
+    lumiere.shadow.bias = -0.0004; lumiere.shadow.normalBias = 0.25;
     scene.add(hemi); scene.add(lumiere); scene.add(lumiere.target);
     preparerRoute();
     finition = Effets3D.creerFinition();
+    Effets3D.filmique(renderer);                       // (v109) courbe « cinéma »
+    sonde = Effets3D.creerSonde(scene);                // (v109) lumière ambiante tirée du ciel
+    reflets = Effets3D.creerReflets(scene);             // (v109) ce que reflètent le vélo, le casque et les lunettes
     creerCiel(); creerSoleil(); nuages = Effets3D.creerNuages(scene); creerTerrain(); creerDecorFixe(); creerCycliste(); creerPoussiere(); creerFoule(); creerPluie(); creerFond(); creerVilles(); creerDecorThemes();
+    ombreFine = Effets3D.creerOmbreProche(); tmpC3 = new T.Vector3();
+    for (const m of [ruban.material, matTerPlaine, matTerMontagne]) { Effets3D.ombreProche(m); avecOmbreFine.add(m); }
     appliquerTheme(opts.theme || "campagne");
     demarrerMeteo();
-    definirQualite(opts.qualite || "normale");
+    definirQualite(opts.qualite || "eleve");
     return api;
   }
 
@@ -6326,6 +6491,7 @@ function jeterCoureur(c) {
     montree.traverse((o) => { if (["metal", "flanc", "pneu"].includes(o.userData.matiere)) o.visible = false; });
     sceneRoue.add(montree);
     rendVign.setPixelRatio(1); rendVign.setSize(cote, cote, false);
+    if (reflets) sceneRoue.environment = reflets.studio;
     rendVign.render(sceneRoue, camRoue);
     const url = rendVign.domElement.toDataURL("image/png");
     sceneRoue.remove(montree);
@@ -6360,9 +6526,10 @@ function jeterCoureur(c) {
     const ta = Math.tan(camVign.fov * Math.PI / 360), rv = 1.04 * Math.max(0.5 / ta, 0.92 / (ta * camVign.aspect)), ang = Math.PI / 2 + 0.3;
     camVign.position.copy(loc(Math.sin(ang) * rv, 0.5 + rv * 0.08, Math.cos(ang) * rv)); camVign.lookAt(loc(0, 0.48, 0));
     camVign.userData.dl.position.copy(loc(-1.6, 3.2, -2.2)); camVign.userData.dl2.position.copy(loc(2.2, 1.6, 2.4));
-    const fog = scene.fog; scene.fog = null;
+    const fog = scene.fog, env = scene.environment; scene.fog = null; if (reflets) scene.environment = reflets.studio;
+    if (ombreFine) ombreFine.couper();
     rendVign.render(scene, camVign);
-    scene.fog = fog;
+    scene.fog = fog; scene.environment = env;
     const url = rendVign.domElement.toDataURL("image/png");
     apparence.velo = avant.velo; apparence.roues = avant.roues;
     animerCycliste(0, 0.4, 0);
@@ -6414,17 +6581,37 @@ function jeterCoureur(c) {
       camApercu.position.copy(loc(hp.x + Math.sin(ang) * 0.8, hp.y + 0.1, hp.z + Math.cos(ang) * 0.8)); camApercu.lookAt(loc(hp.x, hp.y + 0.04, hp.z));
     }
     lumApercu.dl.position.copy(loc(-1.6, 3.2, -2.2)); lumApercu.dl2.position.copy(loc(2.2, 1.6, 2.4));
-    const fog = scene.fog; scene.fog = null;
+    const fog = scene.fog, env = scene.environment; scene.fog = null; if (reflets) scene.environment = reflets.studio;
     const R = Effets3D.rim, rimC = R.uRimC.value.clone(), rimS = R.uRimS.value.clone();   // (v106) liseré de studio, un peu bleuté, venant de côté
     R.uRimC.value.set(0xbcd6ff); R.uRimS.value.set(0.9, 0.35, -0.25).normalize(); R.uRimK.value = 1.35;
+    if (ombreFine) ombreFine.couper();
     rendApercu.render(scene, camApercu);
     R.uRimC.value.copy(rimC); R.uRimS.value.copy(rimS); R.uRimK.value = rimBase;
-    scene.fog = fog;
+    scene.fog = fog; scene.environment = env;
     return true;
   }
 
   // (v106) occlusion ambiante et finition de l'image : seulement au niveau de performance le plus haut
-  const finitionActive = () => perfN === 0 && qNom !== "legere" && qNom !== "minimale";
+  const finitionActive = () => perfN === 0;
+  // (v109) atmosphère de la finition selon l'heure, le temps qu'il fait et la vitesse
+  let flouActif = true, flouVit = 0, atmo = null;
+  function reglerAtmosphere(vit, dt) {
+    if (!atmo) atmo = { brumeC: new T.Color(), cycliste: new T.Vector3() };
+    const nuit = !!th.nuit, clair = Math.max(0, 1 - meteoVal.couv * 1.4), bas = Math.max(0, Math.min(1, (0.55 - SUN.y) / 0.3));
+    let brume = nuit ? 0.05 : momentNom === "matin" ? 0.5 : momentNom === "soir" ? 0.2 : 0.08;
+    if (th.desert || th.kona || themeNom === "villej" || themeNom === "ville") brume *= 0.3;
+    else if (themeNom === "ardennes" || themeNom === "montagne") brume *= 1.2;
+    brume += 0.2 * meteoVal.pluie + 0.2 * meteoVal.brume;
+    // à partir de 30 km/h, au maximum à 60 km/h
+    flouVit += (Math.max(0, Math.min(1, (vit - 8.3) / 8.4)) - flouVit) * (1 - Math.exp(-dt * 2));
+    atmo.bloom = nuit ? 0.7 : 0.16 + 0.12 * bas * clair; atmo.seuil = nuit ? 0.55 : 0.86;
+    atmo.rayons = nuit ? 0 : clair * (0.32 + 0.65 * bas) * (1 - 0.6 * meteoVal.brume);
+    atmo.brume = brume; atmo.alt = cycliste.position.y;
+    atmo.brumeC.copy(scene.fog.color).lerp(lumiere.color, nuit ? 0 : 0.28).convertLinearToSRGB();
+    atmo.flou = flouActif; atmo.vitesse = flouVit;
+    atmo.cycliste.copy(cycliste.position); atmo.cycliste.y += 1;
+    finition.regler(atmo);
+  }
   // (v107) herbe dense des bas-côtés (js/effets3d.js), au niveau de performance le plus haut seulement
   let herbeDense = null, herbeGen = 0, herbeVu = null;
   const THEMES_HERBE = ["campagne", "montagne", "mer", "ardennes", "toscane"];
@@ -6462,7 +6649,62 @@ function jeterCoureur(c) {
     if (!vu || vu[0] !== themeNom || vu[1] !== saison || vu[2] !== route || vu[3] !== solReel || vu[4] !== GEO) { herbeVu = [themeNom, saison, route, solReel, GEO]; herbeGen++; }
     herbeDense.maj(d, herbeGen, placeHerbe);
   }
-  function rendre() { if (finitionActive()) finition.rendre(renderer, scene, camera); else renderer.render(scene, camera); }
+  function rendre() { majOmbreFine(); if (finitionActive()) finition.rendre(renderer, scene, camera); else renderer.render(scene, camera); }
+
+  /* ---------- (v109) Mode photo : la scène, arrêtée, est calculée « n » fois puis moyennée ----------
+     D'une image à l'autre, de très petits décalages : la visée (contours lisses), le soleil (ombres douces), l'objectif (fond légèrement flou,
+     cycliste net) et les tirages au hasard (ombres sans grain). Le résultat est plus grand que l'écran (2560 points de large au moins). */
+  const suite = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };   // tirages bien répartis
+  function photoNette(n) {
+    if (!renderer || !taille[0] || !taille[1]) return null;
+    const W = Math.round(Math.min(3840, Math.max(2560, taille[0] * ratioQ))), H = Math.round(W * taille[1] / taille[0]);
+    const sortie = document.createElement("canvas"), lecture = document.createElement("canvas");
+    sortie.width = lecture.width = W; sortie.height = lecture.height = H;
+    const g = lecture.getContext("2d", { willReadFrequently: true }), somme = new Uint32Array(W * H * 3);
+    const r0 = renderer.getPixelRatio(), s0 = renderer.getSize(new T.Vector2()), sh = lumiere.shadow, om0 = sh.mapSize.x;
+    const cam0 = camera.position.clone(), sol0 = lumiere.position.clone();
+    const droite = new T.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), haut = new T.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+    const cible = cycliste.position.clone(); cible.y += 1;
+    const net = -cible.applyMatrix4(camera.matrixWorldInverse).z;                       // distance du cycliste : la partie nette
+    const ouverture = flouActif && net > 2.5 ? 0.0022 * net : 0;                        // pas de flou en vue du guidon
+    const focale = H / 2 / Math.tan(camera.fov * Math.PI / 360);
+    const a = new T.Vector3(SUN.z, 0, -SUN.x).normalize(), b = new T.Vector3(SUN.x, SUN.y, SUN.z).cross(a);   // en travers du soleil
+    const ombres = lumiere.castShadow;
+    const tailleOmbre = (t) => { if (sh.mapSize.x !== t) { sh.mapSize.set(t, t); if (sh.map) { sh.map.dispose(); sh.map = null; } } };
+    try {
+      renderer.setPixelRatio(1); renderer.setSize(W, H, false);
+      if (ombres) tailleOmbre(4096);
+      if (finitionActive()) { reglerAtmosphere(0, 0); atmo.flou = false; atmo.vitesse = 0; finition.regler(atmo); }   // le vrai flou remplace les flous imités
+      for (let i = 0; i < n; i++) {
+        const k = i + 1, r = Math.sqrt(suite(k, 5)), t = 6.2832 * suite(k, 7);
+        const dx = ouverture * r * Math.cos(t), dy = ouverture * r * Math.sin(t);
+        camera.position.copy(cam0).addScaledVector(droite, dx).addScaledVector(haut, dy);
+        // la visée se décale d'une fraction de point, et compense le déplacement de l'objectif pour que le cycliste reste en place
+        camera.setViewOffset(W, H, suite(k, 2) - 0.5 - (ouverture ? focale * dx / net : 0), suite(k, 3) - 0.5 + (ouverture ? focale * dy / net : 0), W, H);
+        camera.updateMatrixWorld();
+        if (ombres) {
+          const rs = 160 * 0.012 * Math.sqrt(suite(k, 11)), ts = 6.2832 * suite(k, 13);
+          lumiere.position.copy(sol0).addScaledVector(a, rs * Math.cos(ts)).addScaledVector(b, rs * Math.sin(ts));
+        }
+        Effets3D.grain.value = suite(k, 17);
+        rendre();
+        g.drawImage(renderer.domElement, 0, 0);
+        const p = g.getImageData(0, 0, W, H).data;
+        for (let s = 0, q = 0; s < somme.length; s += 3, q += 4) { somme[s] += p[q]; somme[s + 1] += p[q + 1]; somme[s + 2] += p[q + 2]; }
+      }
+      const image = g.createImageData(W, H), p = image.data;
+      for (let s = 0, q = 0; s < somme.length; s += 3, q += 4) { p[q] = somme[s] / n + 0.5; p[q + 1] = somme[s + 1] / n + 0.5; p[q + 2] = somme[s + 2] / n + 0.5; p[q + 3] = 255; }
+      sortie.getContext("2d").putImageData(image, 0, 0);
+      return sortie;
+    } catch (e) { console.warn("mode photo impossible", e); return null; }
+    finally {                                      // tout est remis comme avant
+      Effets3D.grain.value = 0;
+      camera.clearViewOffset(); camera.position.copy(cam0); camera.updateMatrixWorld(); lumiere.position.copy(sol0);
+      if (ombres) tailleOmbre(om0);
+      renderer.setPixelRatio(r0); renderer.setSize(s0.x, s0.y, false);
+      rendre();
+    }
+  }
 
   // (v99) temps passé dans chaque partie de l'image (moyenne glissante, en ms) : monde3d.profil()
   const PROF = { terrain: 0, coureurs: 0, cycliste: 0, camera: 0, decor: 0, rendu: 0, total: 0 };
@@ -6475,7 +6717,7 @@ function jeterCoureur(c) {
     if (reelAFaire) majReel();
     const dt = Math.min(Math.max(e.dt || 0.016, 0.001), 0.1);
     temps += dt;
-    uVeg.uTemps.value = temps;
+    uVeg.uTemps.value = temps; Effets3D.air.uAirT.value = temps % 3600;
     if (Math.abs(e.distance - dVisible) > 40) dVisible = e.distance;
     else dVisible += (e.distance - dVisible) * (1 - Math.exp(-dt * 18));
     const d = dVisible;
@@ -6558,7 +6800,7 @@ function jeterCoureur(c) {
       LT[0] = wx + fxv * 12; LT[1] = wy + 12 * Math.tan(pente) - 12 * 0.45 + secR * 40; LT[2] = wz + fzv * 12;
     }
 
-    majCompteur(!!V.torse, V.torse && corps.cam ? (genre === "femme" && corpsReel() ? [corps.cam[0], corps.cam[1] + 0.01, corps.cam[2] - 0.06] : corps.cam) : null);
+    majCompteur(!!V.torse);
 
     // arrivée dans le monde : la caméra descend d'une vue aérienne jusqu'à la vue choisie
     if (introT < INTRO_DUR) {
@@ -6577,9 +6819,12 @@ function jeterCoureur(c) {
       const dm = d + 22, hm = cap(dm);
       posChemin(dm, _q);
       const tx = _q[0] + Math.cos(hm) * u, tz = _q[1] + Math.sin(hm) * u, ty = alt3d(dm);
-      lumiere.target.position.set(tx, ty, tz);
+      const dr = Math.hypot(SUN.x, SUN.z) || 1, rx = SUN.z / dr, rz = -SUN.x / dr, hx = SUN.y * rz, hy = SUN.z * rx - SUN.x * rz, hz = -SUN.y * rx;   // deux axes en travers du soleil
+      const pas = 190 / lumiere.shadow.mapSize.x, a = tx * rx + tz * rz, b = tx * hx + ty * hy + tz * hz;
+      const da = Math.round(a / pas) * pas - a, db = Math.round(b / pas) * pas - b;
+      lumiere.target.position.set(tx + rx * da + hx * db, ty + hy * db, tz + rz * da + hz * db);
       if (lumiere.target.updateMatrixWorld) lumiere.target.updateMatrixWorld();
-      lumiere.position.set(tx + SUN.x * 160, ty + SUN.y * 160, tz + SUN.z * 160);
+      lumiere.position.copy(lumiere.target.position).add(tmpC3.set(SUN.x * 160, SUN.y * 160, SUN.z * 160));
     }
 
     if (!GEO) suivreForet(foretTheme, dt);
@@ -6614,6 +6859,7 @@ function jeterCoureur(c) {
     }
     camera.updateMatrixWorld();
     Effets3D.rim.uRimS.value.set(SUN.x, SUN.y, SUN.z).transformDirection(camera.matrixWorldInverse);
+    if (finitionActive()) reglerAtmosphere(vit, dt);
     rendre();
     marque("rendu", tp);
     PROF.total += (performance.now() - tDebut - PROF.total) * 0.05;
@@ -6625,6 +6871,8 @@ function jeterCoureur(c) {
     dessiner: dessiner, definirRampe: definirRampe, compteRampe: compteRampe,
     definirTheme: (nom) => { if (renderer) appliquerTheme(nom); },
     definirQualite: (q) => { if (renderer) definirQualite(q); },
+    definirFlou: (v) => { flouActif = !!v; },
+    photo: (n) => photoNette(n || 48),
     definirPerf: (n) => definirPerf(n),
     niveauPerf: () => perfN,
     definirAvatar: (g, couleur) => {

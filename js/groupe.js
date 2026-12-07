@@ -246,9 +246,9 @@ const Groupe = (function () {
     let html = '<div class="tt">Groupe ' + code + (finGroupe > 0 ? " · course" : "") + (l.length ? "" : " · personne sur ce monde") + "</div>";
     for (const x of tous) {
       const e = Math.round(x.d - moi.d), ec = x.fin != null ? "arrivé " + formatDuree(Math.round(x.fin)) : x.moi ? "" : (e >= 0 ? "+" : "−") + (Math.abs(e) >= 1000 ? fr1(Math.abs(e) / 1000) + " km" : Math.abs(e) + " m");
-      html += '<div class="pl' + (x.moi ? " moi" : "") + '"><i style="background:' + hex6(x.couleur) + '"></i><b>' + echapper(x.nom) + "</b><em>" + ec + '</em><span class="sb">' + x.w + " W · " + fr1(x.w / x.kg) + " W/kg</span></div>";
+      html += '<div class="pl' + (x.moi ? " moi" : "") + '" data-n="' + echapper(x.nom) + '"><i style="background:' + hex6(x.couleur) + '"></i><b>' + echapper(x.nom) + "</b><em>" + ec + '</em><span class="sb">' + x.w + " W · " + fr1(x.w / x.kg) + " W/kg</span></div>";
     }
-    if (bloc.dataset.sig !== html) { bloc.dataset.sig = html; $("hz-groupe-c").innerHTML = html; }
+    if (bloc.dataset.sig !== html) { bloc.dataset.sig = html; ecrireListe($("hz-groupe-c"), html); }
   }
 
   // ---- boutons ----

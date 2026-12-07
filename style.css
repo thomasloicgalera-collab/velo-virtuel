@@ -1475,3 +1475,28 @@ body.course-plein #world-jeu .monde { height: 100vh; height: 100dvh; min-height:
 .cpt-general { max-width: 520px; }
 @media (max-width: 720px) { .cpt-carte { grid-template-columns: 1fr; } .cpt-vue { position: static; max-width: 280px; margin: 0 auto; } }
 #hud-zone.pov-compteur #hz-profil { left: 63%; right: .8em; }
+
+/* (v109) compteur d'images par seconde */
+#hz-ips { position: absolute; left: .7em; bottom: .6em; z-index: 6; pointer-events: none; padding: .25em .6em; border-radius: 4px; background: rgba(7,11,17,.7); color: #fff; font: 600 12px/1.4 -apple-system, sans-serif; font-variant-numeric: tabular-nums; }
+#hz-ips[hidden] { display: none; }
+
+/* (v109) encarts : apparitions et changements en douceur (« translate » et « scale » s'ajoutent aux « transform » de placement) */
+@keyframes enc-gauche { from { opacity: 0; translate: -1.4em 0; } }
+@keyframes enc-droite { from { opacity: 0; translate: 1.4em 0; } }
+@keyframes enc-haut { from { opacity: 0; translate: 0 -.9em; } }
+@keyframes enc-fondu { from { opacity: 0; } }
+@keyframes ann-entre { from { opacity: 0; scale: .82; } }
+@keyframes ann-titre { from { opacity: .2; scale: 1.25; } }
+@keyframes ann-sort { to { opacity: 0; scale: 1.06; translate: 0 -.6em; } }
+#hud-zone :is(#hz-peloton, #hz-groupe, #hz-tours, #hz-meteo) > .carte-b { animation: enc-gauche .45s cubic-bezier(.2,.7,.2,1) backwards; }
+#hud-zone #hz-seance > .carte-b { animation: enc-droite .45s cubic-bezier(.2,.7,.2,1) backwards; }
+#hud-zone :is(#hz-bloc, #hz-segment) > .carte-b { animation: enc-haut .4s cubic-bezier(.2,.7,.2,1) backwards; }
+#hz-frein, #hz-reste-b, #panneau-hud, #aide-clavier, #clm-final, #resume-fin, #progression { animation: enc-fondu .3s ease backwards; }
+#hz-annonce { animation: ann-entre .35s cubic-bezier(.2,.9,.3,1.25) backwards; }
+#hz-annonce b { animation: ann-titre .35s ease-out backwards; }
+#hz-annonce.sort { animation: ann-sort .35s ease-in forwards; }
+#hz-puiss, #hz-puiss .eff-zone, #hz-pente, #hz-pente-av { transition: border-color .4s, background-color .4s, color .4s; }
+@media (prefers-reduced-motion: reduce) {
+  #hud-zone .hz > .carte-b, #hz-frein, #hz-reste-b, #panneau-hud, #aide-clavier, #clm-final, #resume-fin, #progression, #hz-annonce, #hz-annonce b, #hz-annonce.sort { animation: none !important; }
+  #hz-puiss, #hz-puiss .eff-zone, #hz-pente, #hz-pente-av { transition: none; }
+}

@@ -51,6 +51,8 @@ $("saison").addEventListener("change", () => { if (monde3d) monde3d.definirSaiso
 $("pietons").addEventListener("change", () => { if (monde3d) monde3d.definirEffets({ pietons: parseInt($("pietons").value, 10) }); sauverReglages(); });
 $("foule").addEventListener("change", () => { if (monde3d) monde3d.definirEffets({ foule: parseInt($("foule").value, 10) }); sauverReglages(); });
 $("moment").addEventListener("change", () => { if (monde3d) monde3d.definirMoment($("moment").value); sauverReglages(); });
+$("flou").addEventListener("change", () => { if (monde3d) monde3d.definirFlou($("flou").checked); sauverReglages(); });
+$("ips-affiche").addEventListener("change", () => { Perf.afficherIps($("ips-affiche").checked); sauverReglages(); });
 $("qualite").addEventListener("change", () => { if (monde3d) monde3d.definirQualite($("qualite").value); Perf.regler($("qualite").value); sauverReglages(); });
 function appliquerSon() { Son.regler($("son-actif").checked, parseInt($("son-volume").value, 10) / 100); }
 $("son-actif").addEventListener("change", () => { appliquerSon(); sauverReglages(); });
@@ -241,7 +243,10 @@ function tirerAmbiance(appliquer) {
   if (r.descente !== undefined) { $("difficulte-desc").value = r.descente; majTexteDescente(); }
   if (r.autopause === false) $("auto-pause").checked = false;
   if (r.monde && Monde3D.themes[r.monde]) $("monde").value = r.monde;
-  if (r.qualite) $("qualite").value = r.qualite;
+  if (r.qualite) $("qualite").value = { haute: "ultra", normale: "eleve", legere: "bas", minimale: "bas" }[r.qualite] || r.qualite;   // (v109) anciens noms
+  if (!$("qualite").value) $("qualite").value = "auto";
+  $("flou").checked = r.flou !== false; if (monde3d) monde3d.definirFlou($("flou").checked);
+  $("ips-affiche").checked = r.ips === true; Perf.afficherIps(r.ips === true);
   Perf.regler($("qualite").value);                    // (v99)
   // (v72) « Automatique » par défaut : l'ancien réglage enregistré (2K par défaut avant) est remis une fois sur Automatique, ensuite le choix de l'utilisateur est respecté
   let resAuto = false;

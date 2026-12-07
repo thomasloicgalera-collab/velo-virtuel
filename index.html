@@ -346,6 +346,7 @@
     <section class="carte" id="world-jeu" hidden>
       <div class="monde" id="monde-conteneur">
         <div id="flash-photo" aria-hidden="true"></div>
+        <div id="hz-ips" hidden></div>
         <canvas id="monde3d" aria-label="Monde virtuel en 3D"></canvas>
         <div id="aide-clavier" hidden></div>
         <div class="hud-zone" id="hud-zone">
@@ -628,12 +629,14 @@
           <legend>Graphisme</legend>
           <label>Qualité&nbsp;: <select id="qualite">
             <option value="auto" selected>Automatique (recommandé)</option>
-            <option value="haute">Élevée</option>
-            <option value="normale">Normale</option>
-            <option value="legere">Légère</option>
-            <option value="minimale">Minimale (ordinateur peu puissant)</option>
+            <option value="ultra">Ultra (image la plus fine)</option>
+            <option value="eleve">Élevé</option>
+            <option value="moyen">Moyen</option>
+            <option value="bas">Bas (ordinateur peu puissant)</option>
           </select></label>
           <div class="stats" id="perf-etat"></div>
+          <label><input type="checkbox" id="flou" checked> Léger flou de vitesse et d'arrière-plan (qualité Ultra ou Élevé)</label>
+          <label><input type="checkbox" id="ips-affiche"> Afficher les images par seconde pendant la sortie (touche I)</label>
           <label hidden>Moment de la journée&nbsp;: <select id="moment"><option value="jour" selected>Journée</option><option value="matin">Matin</option><option value="soir">Soir (couchant)</option></select></label>
           <label hidden>Météo&nbsp;: <select id="meteo"><option value="auto" selected>Aléatoire (change au fil de la balade)</option><option value="clair">Dégagé</option><option value="nuageux">Nuageux</option><option value="brume">Brouillard</option><option value="orage">Orage</option></select></label>
           <label hidden>Saison&nbsp;: <select id="saison"><option value="printemps">Printemps</option><option value="ete" selected>Été</option><option value="automne">Automne</option><option value="hiver">Hiver</option></select></label>
@@ -644,7 +647,7 @@
             <option value="1080">Full HD (1080p)</option>
             <option value="0" selected>Automatique (taille de l’écran)</option>
           </select></label>
-          <details class="reg-aide"><summary>En savoir plus</summary><div class="stats">En qualité « Automatique », l’application surveille les images par seconde : si l’animation saccade, elle réduit toute seule le nombre de coureurs détaillés, les ombres, la taille de l’image, les supporters et les arbres (et remonte si tout va bien). Sur un ordinateur peu puissant, « Minimale » force le mode le plus léger.</div></details>
+          <details class="reg-aide"><summary>En savoir plus</summary><div class="stats">En qualité « Automatique », l’application surveille les images par seconde : sous 55, elle réduit toute seule les effets, le nombre de coureurs détaillés, les ombres, la taille de l’image, les supporters et les arbres (et remonte si tout va bien). Les quatre autres choix restent fixes. En mode économie d’énergie ou sur un écran limité à 50 images par seconde, choisis un choix fixe.</div></details>
         </fieldset>
         <fieldset hidden>   <!-- (v72) toujours actif, plus affiché -->
           <legend>Aérodynamisme et vent</legend>

@@ -130,6 +130,7 @@ const HudSeance = (function () {
     else if (iv.fin !== undefined) l4 = "rampe " + watts(iv.pct) + "→" + watts(iv.fin) + " W";
     if (iv.cad) l4 = "à " + iv.cad + " tr/min";
     blocTexte(verbe, cible, l3, l4);
+    nouveauBloc("i" + cur.i);
     $("bl-barre").hidden = false;
     largeur("bl-part", 1 - cur.reste / d);
     ecrire("bl-reste", formatDuree(Math.ceil(cur.reste)));
@@ -170,8 +171,18 @@ const HudSeance = (function () {
     else if (b.type === "recup") { l3 = "récupère"; part = b.part; reste = b.reste === null ? "" : "montée dans " + distCourte(b.reste); }
     else if (b.type === "aucune") l3 = "aucune montée ici";
     blocTexte("Vise", info.watts + " W", l3, b.type === "profil" ? "pente " + fr1(b.pente || 0) + " %" : "");
+    nouveauBloc(b.type + (b.i === undefined ? "" : b.i));
     $("bl-barre").hidden = part === null;
     if (part !== null) { largeur("bl-part", part); ecrire("bl-reste", reste); }
+  }
+  let blocVu = null;
+  function nouveauBloc(cle) {                    // (v109) la case de la cible « saute » et la ligne de la liste s'allume
+    if (cle === blocVu) return;
+    if (blocVu !== null) {
+      animer($("hz-bloc").querySelector(".bl-cible"), [{ scale: 1.14, filter: "brightness(1.5)" }, { scale: 1, filter: "none" }], 600);
+      animer($("se-liste").querySelector(".encours"), [{ translate: "-.7em 0", opacity: .2 }, { translate: "0 0", opacity: 1 }], 500);
+    }
+    blocVu = cle;
   }
   function blocTexte(verbe, cible, l3, l4) {
     ecrire("bl-verbe", verbe); ecrire("bl-cible", cible); ecrire("bl-duree", l3); ecrire("bl-detail", l4);

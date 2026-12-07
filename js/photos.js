@@ -7,12 +7,15 @@
    application : on les ajoute à la main sur la page de l'activité). */
 const Photos = (function () {
   const MAX = 5;
-  const EXCLUS = new Set(["monde3d", "flash-photo", "aide-clavier", "hz-annonce", "dock-jeu", "panneau-hud"]);   // pas sur la photo : l'image 3D (copiée à part), l'éclair, l'aide, les annonces
+  const EXCLUS = new Set(["monde3d", "flash-photo", "aide-clavier", "hz-annonce", "dock-jeu", "panneau-hud", "hz-ips"]);   // pas sur la photo : l'image 3D (copiée à part), l'éclair, l'aide, les annonces
   let liste = [], seanceId = null, demande = false, enCours = false;
 
   function prendre() {
-    if ($("world-jeu").hidden || enCours) return;
-    demande = true;
+    if ($("world-jeu").hidden || enCours || demande) return;
+    if (liste.length >= MAX && !nouvelle()) { demande = true; return; }
+    // (v109) le calcul fige l'image une seconde ou deux : on prévient, et on laisse le message s'afficher avant de commencer
+    annoncer("📷 Photo", "calcul de l’image…", "", 8);
+    setTimeout(() => { demande = true; }, 120);
   }
   // appelé par boucle3D juste après monde3d.dessiner : l'image de la carte graphique est encore disponible à ce moment-là
   function apresDessin(canvas) {
@@ -21,12 +24,11 @@ const Photos = (function () {
     if (seanceId && seanceId !== session.debut) vider();     // nouvelle sortie : on repart de zéro (photos prises avant le départ : gardées)
     seanceId = session.debut || null;
     if (liste.length >= MAX) { annoncer("Photos", MAX + " photos au plus par sortie", "", 2); return; }
-    const W = canvas.width, H = canvas.height;
-    if (!W || !H) return;
-    const c = document.createElement("canvas");
-    c.width = W; c.height = H;
-    const g = c.getContext("2d");
-    g.drawImage(canvas, 0, 0);                                // la vue 3D, copiée tout de suite
+    if (!canvas.width || !canvas.height) return;
+    // (v109) mode photo : image calculée 48 fois et moyennée, plus grande que l'écran ; si c'est impossible, simple copie de l'écran
+    let c = monde3d && monde3d.photo ? monde3d.photo(48) : null;
+    if (!c) { c = document.createElement("canvas"); c.width = canvas.width; c.height = canvas.height; c.getContext("2d").drawImage(canvas, 0, 0); }
+    const W = c.width, H = c.height, g = c.getContext("2d");
     enCours = true;
     ajouterEncarts(g, W, H).then(() => new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.92))).then((b) => {
       enCours = false;

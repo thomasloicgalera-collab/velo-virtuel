@@ -500,7 +500,7 @@ $("fichier-sauvegarde").addEventListener("change", async (e) => {
 const TOUCHES = [
   ["Espace", "Pause / reprise"], ["V ou 1 à 6", "Changer de caméra (6 = télévision)"], ["F", "Plein écran"], ["P", "Prendre une photo (à télécharger à la fin, pour Strava)"], ["H", "Cacher / montrer les encarts (HUD)"],
   ["↑ / ↓", "Séance ERG : intensité +5 % / −5 % ; sinon réalisme de la pente ±10 %"], ["N", "Séance ERG : passer à l’intervalle suivant"],
-  ["M", "Couper / remettre le son"], ["C", "Compteur : page suivante"], ["E", "Ouvrir le deuxième écran (tableau de bord)"], ["K", "Afficher / cacher cette aide"]
+  ["M", "Couper / remettre le son"], ["C", "Compteur : page suivante"], ["I", "Afficher / cacher les images par seconde"], ["E", "Ouvrir le deuxième écran (tableau de bord)"], ["K", "Afficher / cacher cette aide"]
 ];
 function basculerAideClavier() {
   const a = $("aide-clavier");
@@ -518,6 +518,7 @@ document.addEventListener("keydown", (e) => {
   } else if (k === "f" || k === "F") $("btn-plein-ecran").click();
   else if (k === "h" || k === "H") $("hud-zone").classList.toggle("hud-cache");
   else if (k === "p" || k === "P") Photos.prendre();                         // (v72) photo de la sortie
+  else if (k === "i" || k === "I") $("ips-affiche").click();                 // (v109)
   else if (k === "c" || k === "C") Compteur.pageSuivante();                 // (v108)
   else if (k === "e" || k === "E") $("btn-ecran2").click();
   else if (k === "m" || k === "M") { $("son-actif").checked = !$("son-actif").checked; $("son-actif").dispatchEvent(new Event("change")); annoncer($("son-actif").checked ? "Son activé" : "Son coupé", "", "", 2); }

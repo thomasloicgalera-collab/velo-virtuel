@@ -224,7 +224,13 @@ function majHud(puissance, fc) {
   $("hz-puiss").style.setProperty("--zc", puissance !== null ? z.couleur : "#7C93AD");   // (v81) liseré du haut du bloc puissance
   $("hz-wkg").textContent = puissance !== null ? fr1(puissance / (parseFloat($("poids").value) || 75)) : "–";
   const zt = $("hz-zone");
-  zt.textContent = puissance !== null ? z.nom : ""; zt.style.background = z.couleur;
+  const nomZone = puissance !== null ? z.nom : "";
+  if (zt.textContent !== nomZone) {
+    const avait = zt.textContent !== "";
+    zt.textContent = nomZone;
+    if (avait && nomZone && performance.now() - zoneAnimee > 2000) { zoneAnimee = performance.now(); animer(zt, [{ scale: 1.3 }, { scale: 1 }], 400); }
+  }
+  zt.style.background = z.couleur;
   // (v69) jauge de puissance : 0 à 150 % du FTP, couleur de la zone, repère au FTP
   const pb = $("hz-pbar");
   pb.style.width = (puissance !== null ? Math.min(1, puissance / ftp() / 1.5) * 100 : 0).toFixed(1) + "%"; pb.style.background = z.couleur;
@@ -462,6 +468,39 @@ let monde3d = null, derniereImage = maintenant();
 let pelotonSig = "", pelotonFinAnnonce = false, pelotonDernierTour = false;
 // grande annonce au centre de l'écran (dernier tour, arrivée), effacée au bout de « duree » secondes ; texte vide = on l'efface
 let annonceMinuteur = null;
+/* (v109) mouvements doux des encarts ; rien si l'ordinateur demande de réduire les animations */
+const moinsAnim = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+function animer(el, images, duree) {
+  if (!el || !el.animate || (moinsAnim && moinsAnim.matches)) return null;
+  return el.animate(images, { duration: duree, easing: "cubic-bezier(.2,.7,.2,1)" });
+}
+// éclat de couleur sur une ligne d'encart ; il continue même si l'encart est réécrit entre-temps
+function eclat(boite, ligne, couleur, duree) { boite.eclatEnCours = { ligne, couleur, t: performance.now(), duree }; rejouerEclat(boite); }
+function rejouerEclat(boite) {
+  const e = boite.eclatEnCours;
+  if (!e) return;
+  const age = performance.now() - e.t;
+  if (age >= e.duree) { boite.eclatEnCours = null; return; }
+  const a = animer(boite.querySelector(e.ligne), [{ backgroundColor: e.couleur, offset: 0 }], e.duree);
+  if (a) a.currentTime = age;
+}
+// classement : les lignes (repérées par data-n) glissent jusqu'à leur nouvelle place
+function ecrireListe(boite, html) {
+  const places = () => {
+    const haut = boite.getBoundingClientRect().top, l = new Map();
+    boite.querySelectorAll("[data-n]").forEach((el) => l.set(el.dataset.n, { el, y: el.getBoundingClientRect().top - haut }));
+    return l;
+  };
+  const avant = places();
+  boite.innerHTML = html;
+  if (avant.size) places().forEach((p, n) => {
+    const a = avant.get(n);
+    if (!a) animer(p.el, [{ opacity: 0 }, { opacity: 1 }], 450);
+    else if (Math.abs(a.y - p.y) > 1) animer(p.el, [{ translate: "0 " + (a.y - p.y).toFixed(1) + "px" }, { translate: "0 0" }], 500);
+  });
+  rejouerEclat(boite);
+}
+let rangVu = null, zoneAnimee = 0;
 function annoncer(titre, detail, classe, duree) {
   const a = $("hz-annonce");
   clearTimeout(annonceMinuteur);
@@ -471,7 +510,10 @@ function annoncer(titre, detail, classe, duree) {
   const b = document.createElement("b"); b.textContent = titre; a.textContent = ""; a.append(b);
   if (detail) { const s = document.createElement("span"); s.textContent = detail; a.append(s); }
   a.hidden = false;
-  annonceMinuteur = setTimeout(() => { a.hidden = true; }, (duree || 5) * 1000);
+  annonceMinuteur = setTimeout(() => {                       // (v109) elle s'efface en 0,35 s avant de disparaître
+    a.classList.add("sort");
+    annonceMinuteur = setTimeout(() => { a.hidden = true; }, 350);
+  }, (duree || 5) * 1000 - 350);
 }
 /* ---------- (v86) Contre-la-montre : vélo de CLM obligatoire, rampe de départ et compte à rebours ---------- */
 let rampe = null, provFin = null, attenteFinale = false;
@@ -540,7 +582,7 @@ function lancerPeloton() {
   departApresEchauffement = false; provFin = null; attenteFinale = false;
   if (monde3d && monde3d.definirRampe) monde3d.definirRampe(rampe && rampe.etat === "attente" ? balade.distance : null);
   { const cf = $("clm-final"); if (cf) cf.hidden = true; }
-  pelotonFinAnnonce = false; pelotonSig = ""; pelotonDernierTour = false; annoncer("");
+  pelotonFinAnnonce = false; pelotonSig = ""; pelotonDernierTour = false; annoncer(""); rangVu = null;
   envoyerPeloton3D(); majHudPeloton();
 }
 function envoyerPeloton3D() {
@@ -610,7 +652,7 @@ function majHudPeloton() {
   const fmtE = (s) => { const a = Math.abs(s); return (s > 0 ? "+" : "−") + (a >= 60 ? Math.floor(a / 60) + ":" + deuxChiffres(Math.round(a % 60)) : Math.round(a) + "\u00a0s"); };
   const FM = typeof Formats !== "undefined" ? Formats.hud(cl, moi) : null;       // (v94) formats de course : bloc propre
   let html = '<div class="tt">' + (FM && FM.titre ? FM.titre : titre) + "</div>";
-  if (FM && FM.remplace) { html += FM.html; if (html !== pelotonSig) { pelotonSig = html; $("hz-peloton-c").innerHTML = html; } return; }
+  if (FM && FM.remplace) { html += FM.html; if (html !== pelotonSig) { pelotonSig = html; ecrireListe($("hz-peloton-c"), html); } return; }
   if (course && nt > 1 && tourMoi === nt && moi.fini === null && !pelotonDernierTour) { pelotonDernierTour = true; annoncer("Dernier tour", fr1(route.longueur / 1000) + " km avant l’arrivée", "", 5); }
   // beaucoup de coureurs : le premier et cinq lignes autour de toi (deux devant, deux derrière, décalées en tête ou en queue), les autres remplacés par « … »
   // (v90) classement plus court : le premier, toi et un coureur de chaque côté, le reste replié
@@ -626,7 +668,7 @@ function majHudPeloton() {
     else { const e = Math.round(x.d - moi.d); ecart = (e >= 0 ? "+" : "−") + Math.abs(e) + "\u00a0m"; }
     const banal = !x.etat || x.etat === "Au départ" || x.etat === "Endurance" || x.etat === "Dans le peloton" || x.etat === "Dans la roue" || x.etat === "Départ tranquille" || x.etat === "Chrono";
     const sous = x.user || banal ? "" : '<span class="sb">' + x.etat + "</span>";
-    html += '<div class="pl' + (x.user ? " moi" : "") + '"><i style="background:' + hex6(x.couleur) + '"></i><b>' + (course ? (i + 1) + ". " : "") + maillot(x.nom) + (x.eq === 0 && !x.user ? "★ " : "") + x.nom + "</b><em>" + ecart + "</em>" + sous + "</div>";
+    html += '<div class="pl' + (x.user ? " moi" : "") + '" data-n="' + echapper(x.nom) + '"><i style="background:' + hex6(x.couleur) + '"></i><b>' + (course ? (i + 1) + ". " : "") + maillot(x.nom) + (x.eq === 0 && !x.user ? "★ " : "") + x.nom + "</b><em>" + ecart + "</em>" + sous + "</div>";
   });
   if (FM) html += FM.html;
   // (v87) CLM par équipe : où sont tes coéquipiers par rapport à toi (pour rester dans la file)
@@ -652,7 +694,11 @@ function majHudPeloton() {
       annoncer(rang === 1 ? "Victoire !" : "Arrivée", (rang === 1 ? "1er" : rang + "e") + " sur " + cl.length + " · " + formatDuree(Math.round(moi.fini)), "arrivee", 10);
     }
   }
-  if (html !== pelotonSig) { pelotonSig = html; $("hz-peloton-c").innerHTML = html; }
+  if (html !== pelotonSig) { pelotonSig = html; ecrireListe($("hz-peloton-c"), html); }
+  // (v109) place gagnée (vert) ou perdue (rouge), une fois la course lancée
+  const rang = course && moi.fini === null && Peloton.temps() > 20 ? iMoi : null;
+  if (rang !== null && rangVu !== null && rang !== rangVu) eclat($("hz-peloton-c"), ".pl.moi", rang < rangVu ? "rgba(46,204,113,.8)" : "rgba(235,75,60,.75)", 1400);
+  rangVu = rang;
 }
 
 /* ---------- Chrono des tours et record (PR) : un temps à chaque passage sous l'arche ---------- */
@@ -731,7 +777,7 @@ function majTours() {
   const mini = tours.liste.length > 1 ? Math.min.apply(null, tours.liste) : -1;
   let html = '<div class="tt">' + (route.boucle ? "Tours" : "Arrivée") + "</div>";
   const debut = Math.max(0, tours.liste.length - 4);
-  for (let i = debut; i < tours.liste.length; i++) html += '<div class="tr' + (tours.liste[i] === mini ? " best" : "") + '"><span>' + (route.boucle ? "Tour " + (i + 1) : "Temps") + "</span><b>" + formatDuree(Math.round(tours.liste[i])) + "</b></div>";
+  for (let i = debut; i < tours.liste.length; i++) html += '<div class="tr' + (tours.liste[i] === mini ? " best" : "") + (i === tours.liste.length - 1 ? " dernier" : "") + '"><span>' + (route.boucle ? "Tour " + (i + 1) : "Temps") + "</span><b>" + formatDuree(Math.round(tours.liste[i])) + "</b></div>";
   if (route.boucle) html += '<div class="tr cour"><span>Tour ' + (tours.liste.length + 1) + "</span><span>" + formatDuree(Math.max(0, Math.round(balade.temps - tours.t0))) + "</span></div>";
   // course avec arrivée : tours qu'il reste à faire (celui en cours compris), puis « Arrivée » une fois la ligne passée
   if (route.boucle && L > 0 && Peloton.actif() && (Peloton.mode() === "course" || Peloton.mode() === "clm") && Peloton.tours() > 0) {
@@ -740,7 +786,9 @@ function majTours() {
   }
   if (tours.pr) html += '<div class="tr cour"><span>Record</span><span>' + formatDuree(Math.round(tours.pr.t)) + "</span></div>";
   if (actif) { const sec = Math.round((balade.distance - g) / Math.max(4, balade.vitesse)); html += '<div class="tr cour"><span>Fantôme</span><span>' + (sec === 0 ? "avec toi" : (sec > 0 ? "−" : "+") + Math.abs(sec) + "\u00a0s") + "</span></div>"; }
-  if (html !== tours.sig) { tours.sig = html; $("hz-tours-c").innerHTML = html; }
+  if (html !== tours.sig) { tours.sig = html; ecrireListe($("hz-tours-c"), html); }
+  if (tours.liste.length > (tours.nbVus || 0)) eclat($("hz-tours-c"), ".tr.dernier", "rgba(255,122,26,.8)", 1800);
+  tours.nbVus = tours.liste.length;
 }
 
 /* ---------- (v69 suite) Ravitaillement : rappels pour boire (toutes les 15 min) et manger (à 40 min, puis toutes les 30 min) ---------- */
@@ -881,6 +929,7 @@ function demarrer3D() {
   }
   try {
     monde3d = Monde3D.creer($("monde3d"), { theme: $("monde").value, qualite: $("qualite").value });
+    monde3d.definirFlou($("flou").checked);
     Perf.regler($("qualite").value);                  // (v99) niveau de performance appliqué au monde 3D
     monde3d.definirResolution(parseInt($("resolution").value, 10));
     monde3d.definirEffets({ poussiere: $("poussiere").checked });
