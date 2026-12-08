@@ -4,7 +4,7 @@
    - les bibliothèques (Three.js, PeerJS, html-to-image) sont depuis la v105 dans lib/, comme les autres fichiers de l'application ;
    - tout le reste (décor OpenStreetMap, IGN, serveur PeerJS) passe directement par le réseau, sans copie.
    Changer VERSION à chaque nouvelle version de l'application. */
-const VERSION = "velo-v112";
+const VERSION = "velo-v113";
 const LOCAL = [
   "./", "index.html", "style.css", "manifest.webmanifest",
   "icones/apple-touch-icon.png",
@@ -46,6 +46,7 @@ const LOCAL = [
   "js/progression.js",
   "js/deblocage.js",
   "js/revoir-ecran2.js",
+  "js/fiches-seances.js",
   "js/seance.js",
   "js/textures-corps.js",
   "js/tour.js",

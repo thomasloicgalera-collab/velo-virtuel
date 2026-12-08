@@ -36,7 +36,23 @@ const BIBLIO = [
   { cat: "Force et vélocité", nom: "Force 5 × 5 min à 60 tr/min", desc: "Force en endurance : 80 % du FTP à basse cadence. Récupération souple entre les blocs. Si tes genoux font mal, monte la cadence ou arrête.", blocs: [[12, 50, 70], ...rep(5, [[5, 80, undefined, false, undefined, 60], [3, 55]]), [6, 55, 45]] },
   { cat: "Force et vélocité", nom: "Vélocité 8 × 1 min à 110 tr/min", desc: "Tourner vite sans à-coups : 1 min à 110 tr/min, 2 min tranquilles. La puissance reste modérée, c’est la jambe qui travaille.", blocs: [[12, 50, 70], ...rep(8, [[1, 65, undefined, false, undefined, 110], [2, 55]]), [6, 55, 45]] },
   { cat: "Force et vélocité", nom: "Vélocité en escalier", desc: "La cadence monte marche après marche (95, 100, 105, 110, 115 tr/min) puis redescend : un bon exercice de coordination.", blocs: [[12, 50, 70], ...[95, 100, 105, 110, 115, 105, 95].flatMap((c) => [[2, 65, undefined, false, undefined, c], [1, 55]]), [6, 55, 45]] },
-  { cat: "Force et vélocité", nom: "Force et vélocité alternées", desc: "5 fois : 3 min en force à 55 tr/min puis 1 min rapide à 105 tr/min, et 3 min de récupération.", blocs: [[12, 50, 70], ...rep(5, [[3, 78, undefined, false, undefined, 55], [1, 65, undefined, false, undefined, 105], [3, 55]]), [6, 55, 45]] }
+  { cat: "Force et vélocité", nom: "Force et vélocité alternées", desc: "5 fois : 3 min en force à 55 tr/min puis 1 min rapide à 105 tr/min, et 3 min de récupération.", blocs: [[12, 50, 70], ...rep(5, [[3, 78, undefined, false, undefined, 55], [1, 65, undefined, false, undefined, 105], [3, 55]]), [6, 55, 45]] },
+  // (v113) 15 séances appuyées par des études (fiches et références dans fiches-seances.js) ; ajoutées à la fin, comme les précédentes
+  { cat: "Endurance et récupération", neuf: true, nom: "Endurance zone 2 – 1 h 15", desc: "Une longue plage régulière à 65 % du FTP.", blocs: [[10, 50, 65], [55, 65], [10, 60, 45]] },
+  { cat: "Endurance et récupération", neuf: true, nom: "Endurance 1 h 30 avec sprints", desc: "Sortie facile coupée par 3 séries de 3 sprints de 30 s en effort libre.", blocs: [[10, 50, 62], ...[0, 1, 2].flatMap((s) => [[0.5, 170, undefined, true], [4, 50], [0.5, 170, undefined, true], [4, 50], [0.5, 170, undefined, true], [15, 62]]), [6.5, 55, 45]] },
+  { cat: "VO2max et anaérobie", neuf: true, nom: "30/15 – 3 séries de 13", desc: "30 s dures, 15 s faciles, 13 fois ; trois séries.", blocs: [[15, 50, 70], ...rep(13, [[0.5, 120], [0.25, 60]]), [3, 50], ...rep(13, [[0.5, 120], [0.25, 60]]), [3, 50], ...rep(13, [[0.5, 120], [0.25, 60]]), [8, 55, 45]] },
+  { cat: "VO2max et anaérobie", neuf: true, nom: "VO2max 4 × 4 min", desc: "Quatre efforts de 4 min à 110 % du FTP.", blocs: [[10, 50, 70], ...rep(4, [[4, 110], [3, 60]]), [7, 55, 45]] },
+  { cat: "VO2max et anaérobie", neuf: true, nom: "Intervalles longs 4 × 8 min", desc: "Quatre blocs de 8 min juste au-dessus du seuil.", blocs: [[15, 50, 70], ...rep(4, [[8, 104], [3, 55]]), [8, 55, 45]] },
+  { cat: "VO2max et anaérobie", neuf: true, nom: "5 × 5 min avec accélérations", desc: "Des blocs de 5 min avec trois accélérations de 30 s dans chacun.", blocs: [[12, 50, 70], ...rep(5, [[0.5, 122], [1, 95], [0.5, 122], [1, 95], [0.5, 122], [1.5, 95], [2.5, 45]]), [8, 55, 45]] },
+  { cat: "VO2max et anaérobie", neuf: true, nom: "8 × 2 min 30 à haute puissance", desc: "Huit efforts à 120 % du FTP, 5 min faciles entre chacun.", blocs: [[12, 50, 70], ...rep(8, [[2.5, 120], [5, 50]]), [6, 50, 40]] },
+  { cat: "Seuil", neuf: true, nom: "Contre-la-montre 8 × 4 min", desc: "Huit blocs de 4 min au FTP, récupération courte.", blocs: [[12, 50, 70], ...rep(8, [[4, 100], [2, 55]]), [8, 55, 45]] },
+  { cat: "VO2max et anaérobie", neuf: true, nom: "Sprints 30 s × 6", desc: "Six sprints de 30 s à fond, 4 min de récupération.", blocs: [[10, 50, 70], ...rep(6, [[0.5, 170, undefined, true], [4, 45]]), [3, 45, 40]] },
+  { cat: "VO2max et anaérobie", neuf: true, nom: "10 × 1 min – séance courte", desc: "Dix fois 1 min dure, 1 min 15 très facile.", blocs: [[10, 50, 70], ...rep(10, [[1, 120], [1.25, 40]]), [5, 50, 40]] },
+  { cat: "VO2max et anaérobie", neuf: true, nom: "20/10 – 2 séries de 8", desc: "20 s à fond, 10 s de repos, 8 fois ; deux séries.", blocs: [[12, 50, 70], ...rep(8, [[1 / 3, 170, undefined, true], [1 / 6, 40]]), [6, 45], ...rep(8, [[1 / 3, 170, undefined, true], [1 / 6, 40]]), [5, 50, 40]] },
+  { cat: "Force et vélocité", neuf: true, nom: "Force au seuil 6 × 5 min à 60 tr/min", desc: "Six blocs de 5 min à 95 % du FTP, gros braquet.", blocs: [[12, 50, 70], ...rep(6, [[5, 95, undefined, false, undefined, 60], [3, 55]]), [6, 55, 45]] },
+  { cat: "Tempo et sweet spot", neuf: true, nom: "Sweet spot 3 × 20 min", desc: "Une heure à 90 % du FTP en trois blocs.", blocs: [[12, 50, 70], [20, 90], [5, 55], [20, 90], [5, 55], [20, 90], [8, 55, 45]] },
+  { cat: "VO2max et anaérobie", neuf: true, nom: "Puissance 12 × 30 s", desc: "Douze efforts de 30 s très violents, 4 min 30 entre chacun.", blocs: [[12, 50, 70], ...rep(12, [[0.5, 170, undefined, true], [4.5, 50]]), [5, 50, 40]] },
+  { cat: "VO2max et anaérobie", neuf: true, nom: "Express 30 min – 2 sprints", desc: "Une demi-heure tranquille avec deux sprints de 20 s à fond.", blocs: [[12, 45, 65], [1 / 3, 170, undefined, true], [4, 45], [1 / 3, 170, undefined, true], [40 / 3, 55, 45]] }
 ];
 const blocsVersIntervalles = (blocs) => blocs.map(([min, pct, fin, libre, fc, cad]) => {
   const iv = fin !== undefined ? { min, pct, fin } : { min, pct };
@@ -393,58 +409,181 @@ let seancesImportees = [];
 function lireImportees() { try { seancesImportees = JSON.parse(localStorage.getItem(CLE_SEANCES) || "[]"); } catch (e) { seancesImportees = []; } if (!Array.isArray(seancesImportees)) seancesImportees = []; }
 function sauverImportees() { try { localStorage.setItem(CLE_SEANCES, JSON.stringify(seancesImportees)); } catch (e) { /* ignoré */ } }
 
-/* ----- (v76) Bibliothèque : liste à gauche (filtres par catégorie), détail de la séance choisie à droite ----- */
-const SQ = { filtre: "toutes", sel: "" };
+/* ----- (v113) Bibliothèque en cartes : une rangée par catégorie qu'on fait défiler de côté ; la fiche de la séance choisie s'ouvre sous sa rangée ----- */
+const SQ = { filtre: "toutes", sel: "", defil: {} };
 const SQ_FILTRES = [["toutes", "Toutes"], ["Endurance et récupération", "Endurance"], ["Tempo et sweet spot", "Tempo"], ["Seuil", "Seuil"], ["VO2max et anaérobie", "VO2max"], ["Force et vélocité", "Force et vélocité"], ["Tests", "Tests"], ["Sur le parcours", "Sur le parcours"], ["mes", "Mes séances"]];
 const niveauSeance = (IF) => (IF < 0.6 ? "Facile" : IF < 0.75 ? "Modérée" : IF < 0.9 ? "Soutenue" : IF < 1.02 ? "Dure" : "Très dure");
+// « 45 min », « 1 h », « 1 h 15 »
+function dureeCourte(sec) { const m = Math.round(sec / 60); return m < 60 ? m + " min" : Math.floor(m / 60) + " h" + (m % 60 ? " " + String(m % 60).padStart(2, "0") : ""); }
+// difficulté sur 5 : celle de la fiche, sinon estimée d'après l'intensité et la durée (séances importées ou créées)
+function noteSeance(it) {
+  if (it.fiche) return it.fiche.n;
+  const st = statsSeance(it.ints);
+  return borner(Math.round(((st.IF - 0.5) * 8 + st.sec / 3600) * 2) / 2, 1, 5);
+}
+// fiche d'une séance de l'utilisateur, tirée de son contenu : la zone d'effort la plus travaillée
+function ficheAuto(it) {
+  const t = [0, 0, 0, 0, 0, 0, 0]; let libre = 0, fc = 0, cad = 0;
+  for (const iv of it.ints) { if (iv.libre) libre += iv.min; else t[indexZone(ZONES_P, pctMoyen(iv) / 100)] += iv.min; if (iv.fc) fc++; if (iv.cad) cad++; }
+  // l'échauffement ne doit pas cacher le travail : on retient la zone la plus haute qui dure assez
+  const seuilMin = [0, 0, 8, 6, 3, 1, 0.5];
+  let z = 1;
+  for (let i = 6; i >= 2; i--) if (t[i] >= seuilMin[i]) { z = i; break; }
+  if (libre && z < 4) z = 6;
+  if (t[0] > t[1] && z === 1) z = 0;
+  const T = [
+    ["Très facile du début à la fin.", "Récupération et habitude de rouler."],
+    ["Allure où l’on peut parler.", "Endurance de base."],
+    ["Soutenu mais tenable.", "Capacité à tenir un effort long."],
+    ["Dur et régulier.", "Puissance tenue autour du seuil (FTP)."],
+    ["Très dur, essoufflement marqué.", "Capacité maximale à utiliser l’oxygène (VO2max)."],
+    ["Efforts brefs et violents.", "Résistance aux attaques et aux efforts courts."],
+    ["Sprints.", "Puissance maximale."]
+  ][z];
+  const r = T[0] + (fc ? " Des blocs sont guidés par ton cœur." : "") + (cad ? " Des blocs imposent une cadence." : "");
+  return { r, b: T[1] + " (D’après le contenu de la séance.)", q: z >= 4 ? "Quand tu es reposé ; évite deux séances très dures de suite." : z >= 2 ? "En forme correcte, après un jour calme." : "N’importe quel jour.", max: z >= 4 };
+}
+// déroulé en quelques lignes : les suites répétées sont regroupées (« 5 × (3 min à 115 % + 3 min à 50 %) »)
+function derouleSeance(ints) {
+  const court = (iv) => (iv.min < 1 ? Math.round(iv.min * 60) + " s" : iv.min % 1 ? Math.floor(iv.min) + " min " + String(Math.round((iv.min % 1) * 60)).padStart(2, "0") : iv.min + " min") +
+    (iv.libre ? " à fond (libre)" : iv.fc ? " à " + iv.fc + " % de la FC max" : iv.fin !== undefined ? " de " + iv.pct + " à " + iv.fin + " %" : " à " + iv.pct + " %") + (iv.cad ? " à " + iv.cad + " tr/min" : "");
+  const l = ints.map(court), out = [];
+  for (let i = 0; i < l.length;) {
+    let best = null;
+    for (let L = 1; L <= 8; L++) {
+      let n = 1;
+      while (i + (n + 1) * L <= l.length && l.slice(i, i + L).every((x, k) => x === l[i + n * L + k])) n++;
+      if (n > 1 && (!best || n * L > best.n * best.L)) best = { n, L };
+    }
+    if (best) { out.push(best.n + " × (" + l.slice(i, i + best.L).join(" + ") + ")"); i += best.n * best.L; }
+    else out.push(l[i++]);
+  }
+  return out;
+}
 function itemsBiblio() {
   const l = [];
   seancesImportees.forEach((s, i) => l.push({ cle: "imp:" + s.nom, cat: "mes", nom: s.nom, desc: (s.cree ? "Créée par toi." : s.nolio ? "Séance prévue dans Nolio : les watts sont ceux calculés par Nolio." : "Importée depuis un fichier.") + (s.textes && s.textes.length ? " Contient des messages affichés pendant l’effort." : ""),
-    ints: s.ints, textes: s.textes, modif: s.cree && typeof Createur !== "undefined" ? () => Createur.modifier(s) : null,
+    ints: s.ints, textes: s.textes, origine: s.cree ? "Créée" : s.nolio ? "Nolio" : "Importée", modif: s.cree && typeof Createur !== "undefined" ? () => Createur.modifier(s) : null,
     suppr: () => { if (!confirm("Supprimer la séance « " + s.nom + " » ?")) return; seancesImportees.splice(i, 1); sauverImportees(); rendreBiblio(); } }));
-  BIBLIO.forEach((b, i) => l.push({ cle: "bib:" + i, cat: b.cat, nom: b.nom, desc: b.desc, ints: blocsVersIntervalles(b.blocs), dyn: b.dyn }));
+  BIBLIO.forEach((b, i) => l.push({ cle: "bib:" + i, cat: b.cat, nom: b.nom, desc: b.desc, ints: blocsVersIntervalles(b.blocs), dyn: b.dyn, neuf: b.neuf, fiche: FICHES[b.nom] }));
   return l;
+}
+function carteSeance(it) {
+  const st = statsSeance(it.ints), n = noteSeance(it);
+  const b = document.createElement("button"); b.type = "button"; b.className = "sq-item"; b.dataset.cle = it.cle;
+  b.innerHTML = '<span class="sq-haut"><span class="sq-type"></span></span><b></b><span class="sq-graphe"><canvas></canvas></span><span class="sq-pied"><span class="sq-duree"></span><span class="sq-note"><i><i></i></i><span></span></span></span>';
+  b.querySelector(".sq-type").textContent = it.origine || (it.fiche && it.fiche.etudes && it.neuf ? "Études" : "Séance");
+  if (it.neuf) { const s = document.createElement("span"); s.className = "sq-neuf"; s.textContent = "Nouveau"; b.querySelector(".sq-haut").append(s); }
+  b.querySelector("b").textContent = it.nom;
+  b.title = it.nom;
+  b.querySelector(".sq-duree").textContent = it.dyn ? "selon le parcours" : dureeCourte(st.sec);
+  b.querySelector(".sq-note i i").style.width = n * 20 + "%";
+  b.querySelector(".sq-note > span").textContent = String(n).replace(".", ",") + "/5";
+  b.querySelector(".sq-note").title = "Difficulté " + String(n).replace(".", ",") + " sur 5";
+  b.addEventListener("click", () => choisirCarte(it.cle));
+  b.addEventListener("dblclick", () => rouleSeance(it));
+  return b;
 }
 function rendreBiblio() {
   const tous = itemsBiblio();
-  const liste = SQ.filtre === "toutes" ? tous : tous.filter((x) => x.cat === SQ.filtre);
   const fb = $("sq-filtres"); fb.innerHTML = "";
   for (const [k, t] of SQ_FILTRES) {
     const b = document.createElement("button"); b.type = "button"; b.className = "sq-pastille" + (SQ.filtre === k ? " actif" : ""); b.textContent = t;
     b.addEventListener("click", () => { SQ.filtre = k; rendreBiblio(); });
     fb.append(b);
   }
-  const conteneur = $("biblio"); conteneur.innerHTML = "";
-  if (!liste.length) { conteneur.innerHTML = '<div class="info">Aucune séance ici. Crée-en une dans l’onglet « Créer » ou importe un fichier .erg, .mrc ou .zwo.</div>'; }
-  if (!liste.some((x) => x.cle === SQ.sel)) SQ.sel = liste.length ? liste[0].cle : "";
-  for (const it of liste) {
-    const st = statsSeance(it.ints);
-    const b = document.createElement("button"); b.type = "button"; b.className = "sq-item" + (it.cle === SQ.sel ? " sel" : ""); b.dataset.cle = it.cle;
-    b.innerHTML = '<span class="sq-t"><b></b><small></small></span><canvas></canvas>';
-    b.querySelector("b").textContent = it.nom;
-    b.querySelector("small").textContent = it.dyn ? "suit le parcours · " + niveauSeance(st.IF).toLowerCase() : formatDuree(Math.round(st.sec)) + " · " + niveauSeance(st.IF).toLowerCase();
-    b.addEventListener("click", () => { SQ.sel = it.cle; rendreBiblio(); });
-    b.addEventListener("dblclick", () => rouleSeance(it));
-    conteneur.append(b);
+  const conteneur = $("biblio"), detail = $("sq-detail");
+  conteneur.querySelectorAll(".sq-piste").forEach((p) => { SQ.defil[p.dataset.cat] = p.scrollLeft; });
+  detail.hidden = true; conteneur.after(detail); conteneur.innerHTML = "";
+  const cats = ["mes", ...SQ_FILTRES.map((x) => x[0]).filter((k) => k !== "toutes" && k !== "mes")];
+  let nb = 0;
+  for (const cat of cats) {
+    if (SQ.filtre !== "toutes" && SQ.filtre !== cat) continue;
+    const liste = tous.filter((x) => x.cat === cat).sort((a, b) => !!b.neuf - !!a.neuf);      // les nouvelles d’abord
+    if (!liste.length) continue;
+    nb += liste.length;
+    const titre = cat === "mes" ? "Mes séances" : cat;
+    const r = document.createElement("section"); r.className = "sq-rangee" + (SQ.filtre === "toutes" ? "" : " grille");
+    r.innerHTML = '<div class="sq-titre"><h3></h3><small></small><span class="sq-fleches"><button type="button" aria-label="Séances précédentes">‹</button><button type="button" aria-label="Séances suivantes">›</button></span></div><div class="sq-piste"></div>';
+    r.querySelector("h3").textContent = titre;
+    r.querySelector("small").textContent = liste.length + (liste.length > 1 ? " séances" : " séance");
+    const piste = r.querySelector(".sq-piste"); piste.dataset.cat = cat;
+    for (const it of liste) piste.append(carteSeance(it));
+    const [avant, apres] = r.querySelectorAll(".sq-fleches button");
+    avant.addEventListener("click", () => piste.scrollBy({ left: -piste.clientWidth * 0.8, behavior: "smooth" }));
+    apres.addEventListener("click", () => piste.scrollBy({ left: piste.clientWidth * 0.8, behavior: "smooth" }));
+    piste.addEventListener("scroll", () => majFleches(r), { passive: true });
+    conteneur.append(r);
+    piste.scrollLeft = SQ.defil[cat] || 0;
   }
-  rendreDetailSeance(tous.find((x) => x.cle === SQ.sel));
+  if (!nb) conteneur.innerHTML = '<div class="info">Aucune séance ici. Crée-en une dans l’onglet « Créer » ou importe un fichier .erg, .mrc ou .zwo.</div>';
+  placerFiche(tous);
   redessinerBiblio();
   majChoixSeanceMonde();
 }
+function majFleches(r) {
+  const p = r.querySelector(".sq-piste"), f = r.querySelector(".sq-fleches"), b = f.querySelectorAll("button");
+  f.hidden = r.classList.contains("grille") || p.scrollWidth <= p.clientWidth + 2;
+  b[0].disabled = p.scrollLeft <= 2;
+  b[1].disabled = p.scrollLeft >= p.scrollWidth - p.clientWidth - 2;
+}
+// la carte choisie est entourée et sa fiche s'ouvre sous sa rangée
+function placerFiche(tous) {
+  const detail = $("sq-detail");
+  let carte = null;
+  document.querySelectorAll("#biblio .sq-item").forEach((b) => { const s = b.dataset.cle === SQ.sel; b.classList.toggle("sel", s); b.setAttribute("aria-expanded", String(s)); if (s) carte = b; });
+  const it = carte && (tous || itemsBiblio()).find((x) => x.cle === SQ.sel);
+  if (!it) { detail.hidden = true; return; }
+  carte.closest(".sq-rangee").after(detail);
+  detail.hidden = false;
+  rendreDetailSeance(it);
+  const c = $("sq-profil"); if (c) dessinerBlocs(c, it.ints);
+}
+function choisirCarte(cle) {
+  if (cle === SQ.sel && !$("sq-detail").hidden) return;
+  const carte = () => [...document.querySelectorAll("#biblio .sq-item")].find((b) => b.dataset.cle === cle);
+  const avant = carte().getBoundingClientRect().top;
+  SQ.sel = cle; placerFiche();
+  // la fiche d'une rangée plus haute vient de disparaître : la carte cliquée ne doit pas bouger sous la souris
+  window.scrollBy(0, carte().getBoundingClientRect().top - avant);
+}
 function rendreDetailSeance(it) {
-  const d = $("sq-detail");
-  if (!it) { d.innerHTML = '<div class="info">Choisis une séance dans la liste.</div>'; return; }
-  const st = statsSeance(it.ints);
-  d.innerHTML = '<h3 class="sq-nom"></h3><div class="sq-pills"></div><canvas id="sq-profil" aria-label="Profil de la séance"></canvas><p class="sq-desc"></p>' +
-    '<details class="sq-ints"><summary>Voir les intervalles</summary><ol></ol></details>' +
-    '<div class="sq-res">Résistance : <b>mode ERG</b>, le home trainer suit la séance (autres modes dans « Réglages avancés »).</div>' +
-    '<div class="sq-actions"><button type="button" class="plein" id="sq-rouler">Rouler cette séance ▶</button></div>';
+  const d = $("sq-detail"), st = statsSeance(it.ints), F = it.fiche || ficheAuto(it), n = noteSeance(it);
+  d.innerHTML = '<div class="sq-tete"><h3 class="sq-nom"></h3><button type="button" class="sq-fermer" aria-label="Fermer la fiche">✕</button></div><div class="sq-pills"></div>' +
+    '<div class="sq-actions"><button type="button" class="plein" id="sq-rouler">Rouler cette séance ▶</button></div>' +
+    '<canvas id="sq-profil" aria-label="Profil de la séance"></canvas><p class="sq-desc"></p>' +
+    '<div class="sq-fiche"></div>' +
+    '<details class="sq-ints"><summary>Voir les intervalles en watts</summary><ol></ol></details>' +
+    '<div class="sq-res">Résistance : <b>mode ERG</b>, le home trainer suit la séance (autres modes dans « Réglages avancés »). Repères d’entraînement, pas un avis médical.</div>';
   d.querySelector(".sq-nom").textContent = it.nom;
   d.querySelector(".sq-desc").textContent = it.desc || "";
-  for (const t of (it.dyn ? ["Durée selon le parcours", "Intensité ≈ " + fr2(st.IF), niveauSeance(st.IF)] : [formatDuree(Math.round(st.sec)), "Intensité " + fr2(st.IF), "TSS ≈ " + Math.round(st.tss), niveauSeance(st.IF)])) { const s = document.createElement("span"); s.textContent = t; d.querySelector(".sq-pills").append(s); }
-  if (it.dyn) d.querySelector(".sq-ints summary").textContent = "Aperçu d’une séance type (la vraie suit ton parcours)";
+  const diff = "Difficulté " + String(n).replace(".", ",") + "/5";
+  for (const t of (it.dyn ? ["Durée selon le parcours", diff] : [dureeCourte(st.sec), diff, niveauSeance(st.IF) + " (intensité " + fr2(st.IF) + ")", "Charge (TSS) ≈ " + Math.round(st.tss)])) { const s = document.createElement("span"); s.textContent = t; d.querySelector(".sq-pills").append(s); }
+  const fiche = d.querySelector(".sq-fiche");
+  const bloc = (titre, contenu, classe) => {
+    const s = document.createElement("section"); if (classe) s.className = classe;
+    const h = document.createElement("h4"); h.textContent = titre; s.append(h);
+    for (const x of [].concat(contenu)) { if (typeof x === "string") { const p = document.createElement("p"); p.textContent = x; s.append(p); } else s.append(x); }
+    fiche.append(s);
+  };
+  const liste = (lignes) => { const u = document.createElement("ul"); for (const t of lignes) { const li = document.createElement("li"); li.textContent = t; u.append(li); } return u; };
+  bloc(it.dyn ? "Déroulé (exemple)" : "Déroulé (% de ton FTP)", liste(derouleSeance(it.ints)));
+  bloc("Comment la ressentir", F.r);
+  bloc("Ce qu’elle apporte", F.b);
+  bloc("Pour qui, quand", F.q);
+  if (F.max) bloc("Prudence", PRUDENCE_MAX, "sq-prudence");
+  if (F.etudes) {
+    const u = document.createElement("ul");
+    for (const [texte, url] of F.etudes) {
+      const li = document.createElement("li"), a = document.createElement("a");
+      a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = "Lire ↗";
+      li.append(texte + " ", a); u.append(li);
+    }
+    bloc("Sur quoi elle s’appuie", F.adapte ? [u, "Adaptation : " + F.adapte] : u, "sq-etudes");
+  }
   const ol = d.querySelector(".sq-ints ol"); for (const iv of it.ints) { const li = document.createElement("li"); li.textContent = libelleInt(iv); ol.append(li); }
   $("sq-rouler").addEventListener("click", () => rouleSeance(it));
+  d.querySelector(".sq-fermer").addEventListener("click", () => { SQ.sel = ""; placerFiche(); });
   const act = d.querySelector(".sq-actions");
   if (it.modif) { const b = document.createElement("button"); b.type = "button"; b.textContent = "Modifier"; b.addEventListener("click", it.modif); act.append(b); }
   if (it.suppr) { const b = document.createElement("button"); b.type = "button"; b.className = "petit"; b.textContent = "Supprimer"; b.addEventListener("click", it.suppr); act.append(b); }
@@ -453,6 +592,7 @@ function redessinerBiblio() {
   requestAnimationFrame(() => {
     const items = itemsBiblio();
     document.querySelectorAll("#biblio .sq-item").forEach((b) => { const it = items.find((x) => x.cle === b.dataset.cle); if (it) dessinerBlocs(b.querySelector("canvas"), it.ints); });
+    document.querySelectorAll("#biblio .sq-rangee").forEach((r) => { const p = r.querySelector(".sq-piste"); if (!p.scrollLeft) p.scrollLeft = SQ.defil[p.dataset.cat] || 0; majFleches(r); });
     const it = items.find((x) => x.cle === SQ.sel), c = $("sq-profil");
     if (it && c) dessinerBlocs(c, it.ints);
   });

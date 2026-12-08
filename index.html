@@ -84,7 +84,7 @@
 
   <div id="onglet-seance" hidden>
   <div class="info" id="resume-capteurs" style="margin-bottom:10px"></div>
-  <!-- (v76) séances : trois onglets (bibliothèque, créer, en direct) ; la bibliothèque = liste à gauche, détail à droite -->
+  <!-- (v76) séances : trois onglets (bibliothèque, créer, en direct) ; (v113) la bibliothèque = rangées de cartes, fiche sous la rangée -->
   <div class="sq-barre">
     <div class="sous-onglets" id="sq-onglets" role="tablist" aria-label="Séances"><button type="button" role="tab" data-sq="biblio" aria-selected="true">Bibliothèque</button><button type="button" role="tab" data-sq="creer" aria-selected="false">Créer</button><button type="button" role="tab" data-sq="prog" aria-selected="false">Programmes</button><button type="button" role="tab" data-sq="direct" aria-selected="false">En direct</button></div>
     <div class="sq-import">
@@ -94,10 +94,9 @@
   </div>
 
   <div id="sq-biblio">
-    <div class="sq-grille">
-      <div class="carte sq-liste"><div class="sq-nolio"><button type="button" class="petit" id="nolio-prevues">📅 Mes séances prévues dans Nolio</button><span class="stats" id="nolio-prevues-msg" aria-live="polite"></span><ul id="nolio-prevues-liste"></ul></div><div class="sq-filtres" id="sq-filtres"></div><div id="biblio"></div></div>
-      <div class="carte sq-detail" id="sq-detail"></div>
-    </div>
+    <div class="sq-outils"><div class="sq-filtres" id="sq-filtres"></div><div class="sq-nolio"><button type="button" class="petit" id="nolio-prevues">📅 Mes séances prévues dans Nolio</button><span class="stats" id="nolio-prevues-msg" aria-live="polite"></span><ul id="nolio-prevues-liste"></ul></div></div>
+    <div id="biblio"></div>
+    <div class="carte sq-detail" id="sq-detail" hidden></div>
     <details class="sq-avance">
       <summary><b>Réglages avancés</b><span>résistance du home trainer, réalisme de la pente</span></summary>
       <div class="reglages hors-course">
@@ -806,6 +805,7 @@
 <script src="lib/three.min.js"></script>
 <script src="js/outils.js"></script>
 <script src="js/parcours-physique.js"></script>
+<script src="js/fiches-seances.js"></script>
 <script src="js/seance.js"></script>
 <script src="js/historique-interface.js"></script>
 <script src="js/analyse.js"></script>
