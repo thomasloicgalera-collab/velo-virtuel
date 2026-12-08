@@ -7261,6 +7261,7 @@ function jeterCoureur(c) {
     suivreVirage(monVirage, da, vit, dt);
     if (!monAllure) monAllure = etatAllure();
     angleMan = suivreAllure(monAllure, angleMan, cad, vit, ratio, monVirage, rampeH(da) > 0.01, dt);
+    if (VUES[vue] && VUES[vue].torse) { monAllure.pose = false; monAllure.pied = 0; }      // vue guidon : pas de pied à terre (la caméra se retrouvait dans le buste)
     const roulis = (cad > 0 ? balancementVelo(angleMan, stand, effort) : 0) + monVirage.r + PENCHE_ARRET * doux01(monAllure.pied);
     cycliste.rotation.set(pente, -h, roulis);
     if (monContact) monContact.rotation.z = -roulis;      // l'ombre au sol reste à plat
