@@ -277,7 +277,7 @@
   #aide-clavier b { display: block; margin-bottom: 8px; font-size: 1rem; }
   #aide-clavier div { display: flex; gap: 12px; padding: 3px 0; }
   #aide-clavier kbd { min-width: 7.5em; font-family: inherit; font-weight: 700; color: #FFB627; }
-  .hud-zone.hud-cache > .hz:not(#hz-annonce):not(#hz-cmd) { display: none !important; }
+  .hud-zone.hud-cache > .hz:not(#hz-annonce):not(#hz-cmd), .hud-zone.hud-cache > #hz-trace { display: none !important; }
   
   
   .nouveau-monde { width: 100%; margin-top: 10px; font-size: .9rem; border-style: dashed; }
@@ -1526,3 +1526,15 @@ body.course-plein #world-jeu .monde { height: 100vh; height: 100dvh; min-height:
   #hud-zone .hz > .carte-b, #hz-frein, #hz-reste-b, #panneau-hud, #aide-clavier, #clm-final, #resume-fin, #progression, #hz-annonce, #hz-annonce b, #hz-annonce.sort { animation: none !important; }
   #hz-puiss, #hz-puiss .eff-zone, #hz-pente, #hz-pente-av { transition: none; }
 }
+
+/* (v115) gravel : choix de la trace pendant la sortie, options de l'accueil */
+#hz-trace { position: absolute; left: 50%; bottom: 6.6em; transform: translateX(-50%); display: flex; align-items: center; gap: .35em; padding: .3em .5em; background: rgba(14,19,26,.72); border: 1px solid rgba(255,255,255,.14); color: #fff; z-index: 4; pointer-events: auto; font-size: .95em; }
+#hz-trace[hidden] { display: none; }
+#hz-trace span { font-size: .72em; letter-spacing: .08em; text-transform: uppercase; opacity: .7; margin-right: .25em; }
+#hz-trace i { font-style: normal; width: 2.1em; height: 1.8em; display: grid; place-items: center; cursor: pointer; border: 1px solid rgba(255,255,255,.2); opacity: .75; transition: background-color .25s, opacity .25s; }
+#hz-trace i.bonne { background: #2f9c5a; opacity: 1; border-color: #7fe0a6; }
+#hz-trace i.moi { outline: 3px solid #ff7a2f; outline-offset: -1px; opacity: 1; }
+.choix-gravel { display: grid; gap: .5em; }
+.choix-gravel[hidden], .choix-gravel [hidden] { display: none; }
+/* (v115) encart de course : une ligne sans pastille de couleur (conseil, distance, énergie) prend toute la largeur ; avant, son texte se chevauchait */
+#hz-peloton .pl > b:first-child { grid-column: 1 / 3; }

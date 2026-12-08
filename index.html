@@ -225,7 +225,7 @@
       <div class="ac-page"><div class="ac-inner ac-cols">
         <div class="ac-gauche">
           <div class="ac-etape"><div class="am-sur"><span class="ac-n">1</span>Parcours</div>
-          <div class="ac-filtres" id="ac-filtres" role="group" aria-label="Filtrer les parcours"><button type="button" class="chip on" data-f="tous">Tous</button><button type="button" class="chip" data-f="montagne">Montagne</button><button type="button" class="chip" data-f="plaine">Plaine</button><button type="button" class="chip" data-f="ville">Ville</button><button type="button" class="chip" data-f="chrono">Contre-la-montre</button><button type="button" class="chip" data-f="gpx">Mes GPX</button></div>
+          <div class="ac-filtres" id="ac-filtres" role="group" aria-label="Filtrer les parcours"><button type="button" class="chip on" data-f="tous">Tous</button><button type="button" class="chip" data-f="plat">Plat</button><button type="button" class="chip" data-f="gravel">Gravel</button><button type="button" class="chip" data-f="vallonne">Vallonné</button><button type="button" class="chip" data-f="moyenne">Moyenne montagne</button><button type="button" class="chip" data-f="haute">Haute montagne</button><button type="button" class="chip" data-f="ville">Ville</button><button type="button" class="chip" data-f="chrono">Contre-la-montre</button><button type="button" class="chip" data-f="gpx">Mes GPX</button></div>
         <div class="accueil-mondes">
           <label class="ac-tri">Trier les parcours&nbsp;: <select id="ac-tri"><option value="defaut" selected>Ordre habituel</option><option value="distance">Distance (du plus court)</option><option value="denivele">Dénivelé (du plus haut)</option><option value="difficulte">Difficulté (du plus facile)</option></select></label>
           <div class="grille-mondes" id="tuiles-mondes"></div>
@@ -265,13 +265,20 @@
               <label>Niveau des autres cyclistes&nbsp;: <select id="peloton-niveau"><option value="facile">Facile (80&nbsp;% de ta FTP)</option><option value="equilibre" selected>Normal (100&nbsp;% de ta FTP)</option><option value="expert">Hardcore (115&nbsp;% de ta FTP)</option></select></label>
               <label>Nombre d’autres coureurs&nbsp;: <select id="peloton-nombre"><option value="4">4 coureurs</option><option value="5">5 coureurs</option><option value="6">6 coureurs</option><option value="7">7 coureurs</option><option value="8" selected>8 coureurs</option><option value="9">9 coureurs</option><option value="10">10 coureurs</option><option value="11">11 coureurs</option><option value="12">12 coureurs</option></select></label>
               <p class="stats" id="note-40" hidden>Course, contre-la-montre et Tour : toujours 40 coureurs au départ (toi compris).</p>
-              <label id="choix-format" hidden>Format de course&nbsp;: <select id="course-format"><option value="classique" selected>Classique (arrivée, attaques, sprint)</option><option value="points">Course à points (sprints intermédiaires)</option><option value="montagne">Course de la montagne (points aux sommets)</option><option value="elimination">Élimination (le dernier de chaque ligne sort)</option><option value="poursuite">Poursuite (toi contre un adversaire)</option><option value="chasse">Chasse à l’échappée</option><option value="leader">Protège ton leader (équipe)</option></select></label>
+              <label id="choix-format" hidden>Format de course&nbsp;: <select id="course-format"><option value="classique" selected>Classique (arrivée, attaques, sprint)</option><option value="points">Course à points (sprints intermédiaires)</option><option value="montagne">Course de la montagne (points aux sommets)</option><option value="elimination">Élimination (le dernier de chaque ligne sort)</option><option value="poursuite">Poursuite (toi contre un adversaire)</option><option value="chasse">Chasse à l’échappée</option><option value="leader">Protège ton leader (équipe)</option><option value="gravel">Course gravel (secteurs, crevaisons possibles)</option><option value="secteurs">Chasse aux secteurs (points à chaque secteur)</option><option value="aventure">Aventure longue distance (points de contrôle, énergie)</option></select></label>
               <label id="choix-poursuite" hidden>Distance de la poursuite&nbsp;: <select id="poursuite-km"><option value="2000">2 km</option><option value="4000" selected>4 km</option><option value="6000">6 km</option><option value="10000">10 km</option></select></label>
               <div class="info" id="info-format" hidden></div>
               <label class="case" id="choix-echauffement"><input type="checkbox" id="echauffement"> Échauffement de 10 min avant le départ (mode ERG, la course part ensuite)</label>
               <label id="choix-tours">Arrivée&nbsp;: <select id="peloton-tours"><option value="0">Sans arrivée (tant que tu roules)</option><option value="1">1 tour</option><option value="2">2 tours</option><option value="3" selected>3 tours</option><option value="4">4 tours</option><option value="5">5 tours</option><option value="6">6 tours</option><option value="7">7 tours</option><option value="8">8 tours</option><option value="9">9 tours</option><option value="10">10 tours</option><option value="11">11 tours</option><option value="12">12 tours</option><option value="13">13 tours</option><option value="14">14 tours</option><option value="15">15 tours</option><option value="16">16 tours</option><option value="17">17 tours</option><option value="18">18 tours</option><option value="19">19 tours</option><option value="20">20 tours</option></select></label>
               <div class="info" id="info-clm" hidden>Contre-la-montre : départs toutes les 30 secondes, la moitié des coureurs partent avant toi (tu peux les rattraper), les autres après. Pas d’aspiration : chacun roule seul. L’écart avec chacun est donné à chaque point de chrono (tous les 100 m).</div>
               <div class="info" id="info-ia">D’autres coureurs t’accompagnent : grimpeurs, sprinteurs, baroudeurs et puncheurs, chacun avec son nom, son maillot et son allure, tirés au hasard à chaque sortie. Leur force part de ton FTP rapporté au poids (watts/kg), avec chacun sa réserve d’énergie et sa fatigue.</div>
+            </div>
+            <!-- (v115) gravel (js/gravel.js) -->
+            <div id="choix-gravel" class="choix-gravel" hidden>
+              <label id="choix-pneus">Pneus&nbsp;: <select id="gravel-pneus"><option value="lisses">Lisses 38 mm (rapides sur le roulant, durs dans la boue)</option><option value="mixtes" selected>Mixtes 42 mm (polyvalents)</option><option value="crampons">À crampons 45 mm (boue et cailloux)</option></select></label>
+              <label class="case" id="choix-trace"><input type="checkbox" id="gravel-trace"> Choisir ma trace avec les flèches ← → (la bonne roule mieux)</label>
+              <label class="case" id="choix-crevaisons"><input type="checkbox" id="gravel-crevaisons"> Crevaisons possibles</label>
+              <label id="choix-aventure">Distance de l’aventure&nbsp;: <select id="aventure-km"><option value="80000" selected>80 km</option><option value="120000">120 km</option><option value="160000">160 km</option></select></label>
             </div>
             <label id="choix-seance">Séance ERG&nbsp;: <select id="seance-monde"><option value="">Aucune (résistance d’après la pente)</option></select></label>
             <div class="barre-seance"><button type="button" id="btn-import-accueil" class="petit">Importer une séance (.erg, .mrc, .zwo)</button><button type="button" id="btn-nolio-jour" class="petit" hidden>📅 Séance du jour (Nolio)</button><span class="stats" id="msg-import-a"></span></div>
@@ -385,6 +392,7 @@
         </div>
         <div class="hz" id="hz-profil"><div class="carte-b" style="position:absolute;inset:0;padding:.3em .5em"><canvas id="hz-profil-c" width="1200" height="150"></canvas></div></div>
         <div class="hz" id="hz-annonce" hidden></div>
+        <div id="hz-trace" hidden><span>Trace</span><i role="button" aria-label="À gauche">◀</i><i role="button" aria-label="Au milieu">▲</i><i role="button" aria-label="À droite">▶</i></div>
         <div class="hz" id="hz-milieu">
         <div class="hz" id="hz-bloc" hidden><div class="carte-b">
           <div class="bl-cible"><span id="bl-verbe">Vise</span><b id="bl-cible">–</b><span id="bl-duree"></span><span id="bl-detail"></span></div>
@@ -438,6 +446,18 @@
             <option value="villej">Ville de jour</option>
             <option value="kona">Île volcanique (Kona)</option>
             <option value="lanzarote">Île volcanique (Lanzarote)</option>
+            <option value="camargue">Camargue</option>
+            <option value="hollande">Hollande</option>
+            <option value="provence">Provence</option>
+            <option value="auvergne">Volcans d’Auvergne</option>
+            <option value="fjord">Fjord de Norvège</option>
+            <option value="dolomites">Dolomites</option>
+            <option value="landes">Landes</option>
+            <option value="causses">Causses</option>
+            <option value="kansas">Grandes Plaines</option>
+            <option value="gerone">Gérone</option>
+            <option value="islande">Islande</option>
+            <option value="assietta">Assietta</option>
           </select>
         </div>
         <div class="panneau-hud" id="panneau-hud" hidden>
@@ -546,6 +566,13 @@
               <option value="c68">Colnago C68 (blanc et noir)</option>
               <option value="bmc">BMC Teammachine R (gris et blanc)</option>
               <option value="simple">Vélo simple</option>
+              </optgroup>
+              <optgroup label="Gravel">
+              <option value="astr">Ridley Astr RS (blanc et vert)</option>
+              <option value="kanzo">Ridley Kanzo Fast 2.0 (noir)</option>
+              <option value="gr_dune">Gravel Dune (sable)</option>
+              <option value="gr_foret">Gravel Forêt (vert sapin)</option>
+              <option value="gr_ardoise">Gravel Ardoise (gris)</option>
               </optgroup>
               <optgroup label="Contre-la-montre">
               <option value="plasma">Scott Plasma RC (blanc et vert)</option>
@@ -805,12 +832,14 @@
 <script src="lib/three.min.js"></script>
 <script src="js/outils.js"></script>
 <script src="js/parcours-physique.js"></script>
+<script src="js/gravel.js"></script>
 <script src="js/fiches-seances.js"></script>
 <script src="js/seance.js"></script>
 <script src="js/historique-interface.js"></script>
 <script src="js/analyse.js"></script>
 <script src="js/createur-seance.js"></script>
 <script src="js/effets3d.js"></script>
+<script src="js/pays3d.js"></script>
 <script src="js/monde3d.js"></script>
 <script src="js/boucle-hud-son.js"></script>
 <script src="js/progression.js"></script>

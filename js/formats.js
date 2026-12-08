@@ -10,7 +10,7 @@
    Le moteur des coureurs virtuels (Peloton, js/parcours-physique.js) appelle `hook.cible` (puissance visée) et `hook.fin` (ligne d'arrivée).
    ===================================================================== */
 const Formats = (function () {
-  const NOMS = { classique: "Classique", points: "Course à points", montagne: "Course de la montagne", elimination: "Élimination", poursuite: "Poursuite", chasse: "Chasse à l’échappée", leader: "Protège ton leader" };
+  const NOMS = { classique: "Classique", points: "Course à points", montagne: "Course de la montagne", elimination: "Élimination", poursuite: "Poursuite", chasse: "Chasse à l’échappée", leader: "Protège ton leader", gravel: "Course gravel", secteurs: "Chasse aux secteurs", aventure: "Aventure gravel" };
   const INFOS = {
     classique: "Course classique : départ groupé, arrivée après le nombre de tours choisi, attaques, échappées et sprint final.",
     points: "Course à points : des sprints intermédiaires donnent 5, 3, 2 et 1 points aux quatre premiers, le double à l’arrivée. Celui qui a le plus de points gagne, pas forcément le premier à l’arrivée. 40 coureurs.",
@@ -18,8 +18,11 @@ const Formats = (function () {
     elimination: "Élimination : 12 coureurs. À chaque ligne (tous les 2 km environ, sauf la première), le dernier à la franchir est éliminé. Reste devant ! Les deux derniers se disputent la victoire au sprint.",
     poursuite: "Poursuite individuelle : toi contre un seul adversaire, parti plus loin devant sur le circuit. Rattrape-le avant l’arrivée, ou fais un meilleur temps que lui. Sans aspiration, comme un contre-la-montre.",
     chasse: "Chasse à l’échappée : 4 coureurs sont partis devant (environ 1 minute d’avance) et roulent à leur seuil. Reviens sur eux avant l’arrivée. Le peloton de 35 coureurs ne se presse pas.",
-    leader: "Protège ton leader : un coureur de ton équipe (4 coéquipiers) est ton leader. Roule juste devant lui pour l’abriter du vent : il garde de la réserve. À 2,5 km de l’arrivée, il se lance au sprint."
-  };
+    leader: "Protège ton leader : un coureur de ton équipe (4 coéquipiers) est ton leader. Roule juste devant lui pour l’abriter du vent : il garde de la réserve. À 2,5 km de l’arrivée, il se lance au sprint.",
+    gravel: "Course gravel : départ groupé de 40 coureurs. Les secteurs de terre font exploser le peloton (on s’y abrite moins bien) et les plus forts y attaquent. Crevaisons en option : environ 25 secondes de réparation.",
+    secteurs: "Chasse aux secteurs : seul compte ton temps sur chaque secteur de terre (10, 7, 5, 3, 2 et 1 points aux six meilleurs). Roule tranquille entre deux, puis donne tout. Choisis un parcours gravel.",
+    aventure: "Aventure gravel : longue distance avec 5 compagnons, sans esprit de course. Un point de contrôle ravitaillé environ tous les 20 km. Surveille ta réserve d’énergie et mange des gels (touche G) : à zéro, c’est la fringale. Délai : 14 km/h de moyenne."
+      };
   const PTS_SPRINT = [5, 3, 2, 1], PTS_FINAL = [10, 6, 4, 2];
   const PROB_SPRINT = { sprinteur: 0.9, puncheur: 0.65, baroudeur: 0.4, grimpeur: 0.25 }, PROB_MONTEE = { grimpeur: 0.9, puncheur: 0.7, baroudeur: 0.45, sprinteur: 0.1 };
   let fmt = "classique", E = null;
@@ -58,8 +61,19 @@ const Formats = (function () {
     }
     return l.sort((a, b) => a.E - b.E);
   }
+  function lignesSecteurs(d0, total) {            // (v115) chaque passage dans un secteur chronométré, tour après tour
+    const L = route.longueur, fin = d0 + total, l = [];
+    for (const q of route.secteurs || []) {
+      if (!Gravel.chrono(q)) continue;
+      for (let k = 0; route.boucle ? k * L + q[1] <= fin + 1 : k < 1; k++) {
+        const off = route.boucle ? k * L : 0;
+        if (off + q[0] > d0 && off + q[1] <= fin + 1) l.push({ S: off + q[0], E: off + q[1], pts: [10, 7, 5, 3, 2, 1], nom: q[2], tour: k + 1, entrees: {}, temps: {}, ordre: [], fait: false });
+      }
+    }
+    return l.sort((a, b) => a.S - b.S);
+  }
   function preparer() {
-    fmt = valeur(); E = null;
+    fmt = valeur(); E = null; Gravel.etat.crevaison = 0; Gravel.etat.fringale = false;
     if (fmt === "classique") return null;
     const d0 = balade.distance, L = route.longueur, boucle = !!route.boucle;
     E = { fmt, d0, L, boucle, prec: {}, pts: {}, lignes: [], elimines: [], ordreFin: [], res: null, annonce: {}, total: 0 };
@@ -91,6 +105,19 @@ const Formats = (function () {
     } else if (fmt === "leader") {
       E.total = totalDefaut(); o.longueurFixe = E.total;
       o.equipe = Peloton.tirerEquipe(Peloton.MAX_IA, true, parseInt($("avatar-maillot").value, 10) || undefined);
+    } else if (fmt === "gravel") {
+      E.total = totalDefaut(); o.longueurFixe = E.total; E.crev = 0; E.depuis = 0;
+    } else if (fmt === "secteurs") {
+      E.total = totalDefaut(); o.longueurFixe = E.total;
+      E.lignes = lignesSecteurs(d0, E.total);
+      if (!E.lignes.length) { annoncer("Aucun secteur ici", "course classique : choisis un parcours gravel", "", 6); fmt = "classique"; E = null; return null; }
+    } else if (fmt === "aventure") {
+      const D = parseInt(Gravel.reg.aventureKm, 10) || 80000;
+      E.total = boucle ? D : Math.min(D, L - d0); o.longueurFixe = E.total; o.nombre = 5;
+      const k = Math.max(2, Math.round(E.total / 20000)), S = E.total / k;
+      for (let i = 1; i < k; i++) E.lignes.push({ E: d0 + i * S, pts: [], nom: "Contrôle " + i, type: "controle", ordre: [], fait: false });
+      E.unite = ftp();                                   // la réserve est mesurée selon ta puissance au seuil
+      E.max = E.unite * 6; E.reserve = E.max; E.gels = 4; E.crev = 0; E.depuis = 0; E.faits = 0;
     }
     o.tours = boucle && Math.abs(E.total / L - Math.round(E.total / L)) < 0.01 ? Math.round(E.total / L) : 0;
     return o;
@@ -114,12 +141,35 @@ const Formats = (function () {
   }
 
   // ---------- Comportement des coureurs virtuels ----------
-  function finDe(r) { return fmt === "poursuite" && E && r === E.adv ? E.finAdv : E ? E.d0 + E.total : Infinity; }
+  // (v115) crevaisons : environ une tous les 60 km de terre en pneus mixtes, davantage dans les cailloux ou en pneus lisses
+  const RISQUE = { gravier: 1, cailloux: 1.7, sable: 0.4, boue: 0.4, gue: 0.8 };
+  const risque = (d, metres) => (RISQUE[revetementA(d)] || 0) * metres / 60000;
+  function finDe(r) {
+ return fmt === "poursuite" && E && r === E.adv ? E.finAdv : E ? E.d0 + E.total : Infinity; }
   function cible(r, base, dt) {
     if (!E || r.fini !== null) return base;
     const cp = Peloton.cpEff(r), pl = Peloton.plafond(r), f = Math.max(0, r.wbal) / r.wp;
+    if ((fmt === "gravel" || fmt === "aventure") && Gravel.reg.crevaisons) {
+      const t = Peloton.temps();
+      if (r.panne > t) { r.etat = "Crevaison"; return cp * 0.12; }
+      if (Math.random() < risque(r.d, r.v * dt)) r.panne = t + 25;
+    }
     switch (fmt) {
+      case "gravel":
+      case "secteurs": {
+        const q = Gravel.secteurA(r.d + 60);
+        if (!q || !Gravel.chrono(q)) return fmt === "secteurs" ? Math.min(base, cp * 0.9) : base;
+        r.contest = r.contest || {};
+        const k = q[2] + "@" + Math.floor(r.d / route.longueur);
+        if (r.contest[k] === undefined) r.contest[k] = Math.random() < (fmt === "secteurs" ? 0.75 : 0.35);
+        if (r.contest[k] && f > 0.2) { r.etat = "Attaque dans le secteur"; return Math.min(Math.max(base, cp * (1.02 + 0.08 * f)), pl); }
+        return base;
+      }
+      case "aventure":
+        if (r.fini === null) r.etat = "Aventure";
+        return Math.min(base, cp * 0.68);
       case "points": {
+
         const l = E.lignes.find((x) => !x.final && x.E > r.d && x.E - r.d < 300);
         if (!l) return base;
         r.contest = r.contest || {};
@@ -172,6 +222,14 @@ const Formats = (function () {
   function croise(l, n, r, t) {
     l.ordre.push(n);
     const k = l.ordre.length - 1;
+    if (l.type === "controle") {
+      if (n !== "Toi") return;
+      E.faits++; manger(E.unite * 1.5); E.gels = 4;
+      const moy = (l.E - E.d0) / Math.max(1, t) * 3.6;
+      annoncer(l.nom + " · ravitaillement", "km " + Math.round((l.E - E.d0) / 1000) + " en " + formatDuree(Math.round(t)) + " · " + (moy >= 14 ? "dans les délais" : "hors délais") + " · réserve " + Math.round(100 * E.reserve / E.max) + " %", "ravito", 7);
+      log("Aventure gravel : " + l.nom.toLowerCase() + " pointé en " + formatDuree(Math.round(t)) + ".");
+      return;
+    }
     if (l.type === "elim") {
       const actifs = Peloton.coureurs().filter((x) => !x.elim && !x.cache).length + (E.userElim ? 0 : 1);
       if (l.elim && l.ordre.filter((x) => x === "Toi" || Peloton.coureurs().some((q) => q.nom === x && !q.elim)).length >= actifs && !l.fait) {
@@ -195,6 +253,64 @@ const Formats = (function () {
       if (n === "Toi") annoncer((l.type === "sprint" ? "Sprint · " : "Sommet · ") + l.nom, (k === 0 ? "1er" : (k + 1) + "e") + " · +" + l.pts[k] + " point" + (l.pts[k] > 1 ? "s" : "") + " (total " + E.pts.Toi + ")", "", 4);
     }
   }
+  function chronoSecteur(l, n, p, d, t) {
+    if (p < l.S && d >= l.S) l.entrees[n] = t;
+    if (p < l.E && d >= l.E && l.entrees[n] !== undefined && l.temps[n] === undefined) {
+      l.temps[n] = t - l.entrees[n];
+      if (n === "Toi") {
+        const k = Object.values(l.temps).filter((x) => x < l.temps.Toi).length;
+        annoncer("Secteur " + l.nom, formatDuree(Math.round(l.temps.Toi)) + " · " + (k === 0 ? "meilleur temps" : (k + 1) + "e temps") + " pour l’instant", "", 5);
+      }
+    }
+  }
+  // points de chaque secteur selon les temps ; à la fin, ceux qui ne l'ont pas terminé reçoivent un temps estimé
+  // temps d'un coureur rapporté au tien : d'après les secteurs finis par vous deux, sinon d'après vos vitesses moyennes
+  function allure(r, t) {
+    const k = E.lignes.filter((l) => l.temps.Toi !== undefined && l.temps[r.nom] !== undefined).map((l) => l.temps[r.nom] / l.temps.Toi);
+    if (k.length) return k.reduce((a, b) => a + b, 0) / k.length;
+    const u = Peloton.user();
+    return ((u.d - E.d0) / Math.max(1, u.fin !== null ? u.fin : t)) / (Math.max(1, r.d - E.d0) / Math.max(1, t));
+  }
+  function pointsSecteurs(estimer) {
+    const p = {}, t = Peloton.temps();
+    for (const l of E.lignes) {
+      const temps = Object.assign({}, l.temps);
+      if (estimer) for (const r of Peloton.coureurs()) {
+        if (temps[r.nom] !== undefined) continue;
+        if (l.entrees[r.nom] !== undefined) temps[r.nom] = t - l.entrees[r.nom] + Math.max(0, l.E - r.d) / Math.max(3, r.v);
+        else if (l.temps.Toi !== undefined) temps[r.nom] = l.temps.Toi * allure(r, t);     // pas encore arrivé au secteur
+      }
+      Object.keys(temps).sort((a, b) => temps[a] - temps[b]).slice(0, l.pts.length).forEach((n, k) => { p[n] = (p[n] || 0) + l.pts[k]; });
+    }
+    return Object.keys(p).map((n) => [n, p[n]]).sort((a, b) => b[1] - a[1] || (a[0] === "Toi" ? -1 : b[0] === "Toi" ? 1 : 0));
+  }
+  // crevaisons (course et aventure) et énergie (aventure), d'après la distance et le temps réellement roulés
+  function majTerrain(u, t) {
+    const metres = E.dU === undefined ? 0 : Math.max(0, Math.min(1500, u.d - E.dU)), dt = E.tU === undefined ? 0 : Math.max(0, Math.min(60, t - E.tU));      // jusqu'à 60 s d'un coup (fenêtre cachée)
+    E.dU = u.d; E.tU = t;
+    if (u.fin !== null) return;
+    E.depuis += metres;
+    if (Gravel.reg.crevaisons && E.depuis > 5000 && Math.random() < risque(balade.distance, metres) * Gravel.PNEUS[Gravel.reg.pneus].crevaison) {
+      E.crev++; E.depuis = 0; Gravel.etat.crevaison = 25;
+      annoncer("Crevaison !", "réparation : environ 25 secondes au pas", "", 6);
+      log("Crevaison au km " + fr1((u.d - E.d0) / 1000) + ".");
+    }
+    if (fmt !== "aventure") return;
+    E.reserve = Math.max(0, E.reserve - puissanceMesuree() * dt / 1000);          // kJ pédalés ≈ kcal dépensées
+    const pct = E.reserve / E.max;
+    if (pct < 0.25 && !E.annonce.faim && $("hz-annonce").hidden) { E.annonce.faim = true; annoncer("Réserve basse", E.gels ? "mange un gel : touche G" : "tiens jusqu’au prochain contrôle", "ravito", 6); }
+    if (pct > 0.3) E.annonce.faim = false;
+    if (E.reserve <= 0 && !Gravel.etat.fringale) { Gravel.etat.fringale = true; annoncer("Fringale !", "tu avances moins vite tant que tu n’as pas mangé", "ravito", 8); }
+  }
+  const puissanceMesuree = () => (balade.enCours ? Gravel.etat.watts : 0);
+  function manger(kj) { E.reserve = Math.min(E.max, E.reserve + kj); if (E.reserve > 0) Gravel.etat.fringale = false; }
+  function gel() {
+    if (!E || fmt !== "aventure" || !Peloton.actif()) return false;
+    if (!E.gels) { annoncer("Plus de gel", "tu en retrouveras au prochain contrôle", "ravito", 3); return true; }
+    E.gels--; manger(E.unite * 0.5);
+    annoncer("Gel avalé", "réserve " + Math.round(100 * E.reserve / E.max) + " % · il t’en reste " + E.gels, "ravito", 3);
+    return true;
+  }
   function maj() {
     if (!E || fmt === "classique" || !Peloton.actif() || !Peloton.parti()) return;
     const cr = Peloton.coureurs(), u = Peloton.user(), t = Peloton.temps();
@@ -204,8 +320,11 @@ const Formats = (function () {
     for (const [n, d, r] of comp) {
       const p = E.prec[n]; E.prec[n] = d;
       if (p === undefined) continue;
-      for (const l of E.lignes) if (p < l.E && d >= l.E && l.ordre.indexOf(n) < 0) croise(l, n, r, t);
+      if (fmt === "secteurs") { for (const l of E.lignes) chronoSecteur(l, n, p, d, t); }
+      else for (const l of E.lignes) if (p < l.E && d >= l.E && l.ordre.indexOf(n) < 0) croise(l, n, r, t);
     }
+    if (fmt === "gravel" || fmt === "aventure") majTerrain(u, t);
+    if ((fmt === "gravel" || fmt === "secteurs" || fmt === "aventure") && u.fin !== null && !E.res) bilan();
     // coureurs éliminés : disparaissent de la route 6 s plus tard
     for (const r of cr) if (r.elim && !r.cache && t - r.tElim > 6) Peloton.retirer(r);
     if (fmt === "elimination" && u.fin !== null && !E.res) bilan();
@@ -327,6 +446,27 @@ const Formats = (function () {
       rang = il + 1; n = cl.length;
       E.rangFinal = [iu + 1, n, true];
     }
+    else if (fmt === "gravel") {
+      const cl = Peloton.classement(), i = cl.findIndex((x) => x.user);
+      rang = i + 1; n = cl.length; fini = u.fin !== null;
+      h = '<div class="rf-tour"><h3>Course gravel</h3><div>' + (fini ? "Tu termines <b>" + (rang === 1 ? "1er : victoire !" : rang + "e") + "</b> sur " + n + "." : "Course non terminée (tu étais " + (rang === 1 ? "1er" : rang + "e") + ").") + (Gravel.reg.crevaisons ? " Crevaisons : <b>" + E.crev + "</b>." : "") + "</div></div>";
+      E.rangFinal = [rang, n, fini];
+    } else if (fmt === "secteurs") {
+      const cl = pointsSecteurs(true), i = cl.findIndex((x) => x[0] === "Toi"), faits = E.lignes.filter((l) => l.temps.Toi !== undefined);
+      rang = i < 0 ? n : i + 1;
+      const pts = i < 0 ? 0 : cl[i][1];
+      h = '<div class="rf-tour"><h3>Chasse aux secteurs</h3><div>' + (u.fin !== null ? "Tu termines <b>" + (rang === 1 && pts ? "1er : victoire !" : rang + "e") + "</b>" : "Course non terminée") + " avec <b>" + pts + " points</b> (" + faits.length + " secteur" + (faits.length > 1 ? "s" : "") + " sur " + E.lignes.length + ").</div>" +
+        faits.map((l) => "<div><span>" + echapper(l.nom) + "</span><b>" + formatDuree(Math.round(l.temps.Toi)) + "</b></div>").join("") +
+        cl.slice(0, 5).map((x, k) => '<div class="' + (x[0] === "Toi" ? "moi" : "") + '"><span>' + (k + 1) + ". " + x[0] + "</span><b>" + x[1] + " pts</b></div>").join("") + "</div>";
+      if (u.fin !== null) annoncer(rang === 1 && pts ? "Victoire aux secteurs !" : "Arrivée", (rang === 1 ? "1er" : rang + "e") + " · " + pts + " points", "arrivee", 8);
+      E.rangFinal = [rang, n, u.fin !== null];
+    } else if (fmt === "aventure") {
+      const temps = u.fin !== null ? u.fin : Peloton.temps(), km = Math.max(0, Math.min(E.total, u.d - E.d0)) / 1000, delai = E.total / (14 / 3.6);
+      h = '<div class="rf-tour"><h3>Aventure gravel · ' + Math.round(E.total / 1000) + " km</h3><div>" + (u.fin !== null ? "<b>Finisher" + (temps <= delai ? " dans les délais" : " hors délais") + "</b> en " + formatDuree(Math.round(temps)) + "." : "Aventure arrêtée au km <b>" + fr1(km) + "</b> après " + formatDuree(Math.round(temps)) + ".") +
+        " Contrôles pointés : " + E.faits + " sur " + E.lignes.length + "." + (Gravel.reg.crevaisons ? " Crevaisons : " + E.crev + "." : "") + "</div></div>";
+      if (u.fin !== null) annoncer("Finisher !", formatDuree(Math.round(temps)) + (temps <= delai ? " · dans les délais" : " · hors délais"), "arrivee", 10);
+      E.rangFinal = null;
+    }
     E.res = h;
   }
 
@@ -336,6 +476,28 @@ const Formats = (function () {
     if (!E || fmt === "classique") return null;
     const u = Peloton.user(), cr = Peloton.coureurs();
     const km = (E.total && moi.d - E.d0 > 0 ? fr1(Math.max(0, E.d0 + E.total - moi.d) / 1000) : fr1(E.total / 1000)) + " km";
+    const crevaison = Gravel.etat.crevaison > 0 ? '<div class="pl moi"><b>Réparation</b><em>' + Math.ceil(Gravel.etat.crevaison) + " s</em></div>" : "";
+    if (fmt === "gravel") {
+      const q = lignesSecteurs(moi.d, E.d0 + E.total - moi.d)[0];
+      const h = crevaison + (q ? '<div class="pl"><b>' + echapper(q.nom) + '</b></div><div class="pl"><b>Secteur dans</b><em>' + dist(q.S - moi.d) + "</em></div>" : "");
+      return { titre: "Course gravel · " + km + " restants", html: h };
+    }
+    if (fmt === "secteurs") {
+      const p = pointsSecteurs(false), ip = p.findIndex((x) => x[0] === "Toi"), l = E.lignes.find((x) => x.E > moi.d);
+      let h = '<div class="tt">Points des secteurs</div>';
+      if (!p.length) h += '<div class="pl"><b>Aucun point</b><em>–</em></div>';
+      for (const [n, v] of p.slice(0, 3)) h += ligneHud("", (cr.find((r) => r.nom === n) || { couleur: 0xff7a2f }).couleur, n, v + " pts", n === "Toi");
+      if (ip >= 3) h += ligneHud(ip + 1, 0xff7a2f, "Toi", p[ip][1] + " pts", true);
+      if (l) h += '<div class="pl"><b>' + echapper(l.nom) + '</b></div><div class="pl"><b>' + (l.S > moi.d ? "Début dans</b><em>" + dist(l.S - moi.d) : "Ton chrono " + formatDuree(Math.round(Peloton.temps() - (l.entrees.Toi || Peloton.temps()))) + "</b><em>fin " + dist(l.E - moi.d)) + "</em></div>";
+      return { titre: "Chasse aux secteurs · " + km + " restants", html: h, remplace: true };
+    }
+    if (fmt === "aventure") {
+      const pct = Math.round(100 * E.reserve / E.max), l = E.lignes.find((x) => x.E > moi.d);
+      const h = crevaison + '<div class="pl' + (pct < 25 ? " moi" : "") + '"><b>' + (Gravel.etat.fringale ? "Fringale !" : "Énergie") + "</b><em>" + pct + " %</em></div>" +
+        '<div class="pl"><b>Gels (touche G)</b><em>' + E.gels + "</em></div>" +
+        '<div class="pl"><b>' + (l ? l.nom : "Arrivée") + "</b><em>" + dist((l ? l.E : E.d0 + E.total) - moi.d) + "</em></div>";
+      return { titre: "Aventure · " + km + " restants", html: h };
+    }
     if (fmt === "points" || fmt === "montagne") {
       const p = Object.keys(E.pts).map((n) => [n, E.pts[n]]).sort((a, b) => b[1] - a[1]);
       const prochaine = E.lignes.find((l) => l.E > moi.d);
@@ -393,14 +555,14 @@ const Formats = (function () {
   }
 
   // ---------- Page d'accueil ----------
-  const sansTours = () => { const s = $("course-format"); return !!s && $("peloton-mode").value === "course" && ["elimination", "poursuite"].includes(s.value); };
+  const sansTours = () => { const s = $("course-format"); return !!s && $("peloton-mode").value === "course" && ["elimination", "poursuite", "aventure"].includes(s.value); };
   function majInfo() {
     const s = $("course-format"), v = $("peloton-mode").value;
     if (!s) return;
     $("choix-format").hidden = v !== "course";
     $("info-format").textContent = INFOS[s.value] || "";
     $("choix-poursuite").hidden = v !== "course" || s.value !== "poursuite";
-    const n = v === "course" ? ({ elimination: "12 coureurs au départ (toi compris).", poursuite: "Toi contre un seul adversaire.", leader: "40 coureurs, dont 4 coéquipiers et ton leader." }[s.value] || "40 coureurs au départ (toi compris).") : "";
+    const n = v === "course" ? ({ elimination: "12 coureurs au départ (toi compris).", poursuite: "Toi contre un seul adversaire.", leader: "40 coureurs, dont 4 coéquipiers et ton leader.", aventure: "toi et 5 compagnons." }[s.value] || "40 coureurs au départ (toi compris).") : "";
     if (v === "course") $("note-40").textContent = "Course : " + n;
     else $("note-40").textContent = "Contre-la-montre et Tour : toujours 40 coureurs au départ (toi compris).";
   }
@@ -408,8 +570,14 @@ const Formats = (function () {
     $("course-format").addEventListener("change", () => { sauverReglages(); majInfo(); if (typeof majModes === "function") majModes(); });
     $("poursuite-km").addEventListener("change", () => { sauverReglages(); if (typeof majResumeChoix === "function") majResumeChoix(); });
   }
-  const nombre = () => { const s = $("course-format"); return s ? ({ elimination: 12, poursuite: 2 }[s.value] || 0) : 0; };
-  const rang = () => E && E.rangFinal ? E.rangFinal : null;
+  const nombre = () => { const s = $("course-format"); return s ? ({ elimination: 12, poursuite: 2, aventure: 6 }[s.value] || 0) : 0; };
+  document.addEventListener("keydown", (e) => {               // (v115) aventure : G = manger un gel
+    if ((e.key !== "g" && e.key !== "G") || e.ctrlKey || e.metaKey || e.altKey || $("onglet-world").hidden || $("world-jeu").hidden) return;
+    const t = e.target && e.target.tagName;
+    if (t !== "INPUT" && t !== "SELECT" && t !== "TEXTAREA") gel();
+  });
+  const rang = () => E && E.rangFinal
+ ? E.rangFinal : null;
   return { preparer, apresDemarrage, maj, hud, majInfo, sansTours, nombre, actif: () => !!E && fmt !== "classique" && Peloton.actif(), format: () => (E ? fmt : "classique"), nom: () => NOMS[valeur()] || "", titre: () => (E ? NOMS[fmt] : ""),
-           resume: () => { if (!E) return null; if (!E.res) { try { bilan(); } catch (e) { return null; } } return E.res; }, rang, oublier: () => { E = null; fmt = "classique"; tPrecL = null; } };
+           resume: () => { if (!E) return null; if (!E.res) { try { bilan(); } catch (e) { return null; } } return E.res; }, rang, gel, oublier: () => { Gravel.etat.crevaison = 0; Gravel.etat.fringale = false; E = null; fmt = "classique"; tPrecL = null; } };
 })();

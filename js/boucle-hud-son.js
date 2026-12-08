@@ -181,6 +181,7 @@ function rafraichir() {
   if (typeof Formats !== "undefined") Formats.maj();                // (v94) formats de course : sprints, éliminations, poursuite…
   if (typeof Tour !== "undefined") Tour.maj();                     // (v69 suite) Tour à étapes : sommets passés (maillot à pois)
   majRavito();
+  Gravel.tick(ecoule);                                             // (v115) boue, annonces du terrain, trace
   if (typeof Alertes !== "undefined") Alertes.tick(ecoule, puissance);            // (v97) alertes : cœur, puissance cible, durée visée
   if (typeof Ecran2 !== "undefined") Ecran2.maj();
   garderEcranAllume(balade.enCours || balade.auto || (balade.temps > 0 && session.samples.length > 0));
@@ -214,7 +215,7 @@ function majHud(puissance, fc) {
   if (typeof Compteur !== "undefined") Compteur.mesurer(puissance, fc);   // (v108) valeurs du compteur de guidon
   if (monde3d && monde3d.meteo) { let tx = "";
     if (route.villes) { const dv = route.boucle ? balade.distance % route.longueur : balade.distance, vq = route.villes.find((q) => dv >= q[0] && dv <= q[1]); if (vq) tx = "📍 " + vq[2]; }
-    if (!tx && route.secteurs) { const dv = route.boucle ? balade.distance % route.longueur : balade.distance, sq = route.secteurs.find((q) => dv >= q[0] && dv <= q[1]); if (sq) tx = (sq[3] === "pave" ? "▦ Pavés · " : "⚪ Chemin blanc · ") + sq[2] + " · " + fr1((sq[1] - sq[0]) / 1000) + " km"; }   // secteurs de gravier (Toscane) ou pavés (v69 suite)
+    if (!tx) tx = Gravel.texte(balade.distance);   // secteurs de chemin blanc, pavés, terrains du gravel (v115)
     if (!tx && route.cotes) { const dv = route.boucle ? balade.distance % route.longueur : balade.distance, cq = route.cotes.find((q) => dv >= q[0] && dv <= q[1]); if (cq) tx = "⛰ " + cq[2] + " · " + fr1((cq[1] - cq[0]) / 1000) + " km à " + fr1((altitudeA(cq[1]) - altitudeA(cq[0])) / (cq[1] - cq[0]) * 100) + " %"; }   // côtes nommées (Ardennes)
     if ($("hz-meteo-t").textContent !== tx) $("hz-meteo-t").textContent = tx; $("hz-meteo").style.display = tx ? "" : "none"; }
   $("hz-cad").textContent = cad !== null && cad !== undefined && cad > 0 ? Math.round(cad) : "–";
@@ -237,7 +238,8 @@ function majHud(puissance, fc) {
   // (v69) distance restante : jusqu'à l'arrivée de la course, jusqu'au bout du parcours, ou jusqu'à la fin du tour
   const L = route.longueur;
   let reste = null, ru = "";
-  if (L > 0 && route.boucle && Peloton.actif() && (Peloton.mode() === "course" || Peloton.mode() === "clm") && Peloton.tours() > 0) { reste = Peloton.depart() + Peloton.longueurCourse() - balade.distance; ru = "km à l’arrivée"; }
+  const lc = Peloton.actif() && (Peloton.mode() === "course" || Peloton.mode() === "clm") ? Peloton.longueurCourse() : Infinity;   // (v115) longueur imposée : pas forcément un nombre entier de tours
+  if (L > 0 && Number.isFinite(lc) && (route.boucle || lc < L - Peloton.depart() - 1)) { reste = Peloton.depart() + Peloton.longueurCourse() - balade.distance; ru = "km à l’arrivée"; }
   else if (L > 0 && !route.boucle) { reste = L - balade.distance; ru = "km restants"; }
   else if (L > 0) { reste = L - balade.distance % L; ru = "km du tour"; }
   $("hz-reste-b").hidden = !(reste > 0);
@@ -347,6 +349,7 @@ function dessinerProfilHud() {
     x.fillStyle = "rgba(255,255,255,.85)"; x.fillText(k < 1000 ? k + " m" : fr1(k / 1000).replace(",0", "") + " km", px, H * 0.6);
   }
   x.textAlign = "left";
+  Gravel.profil(x, deb, fin, W, H);                                               // (v115) couleur du terrain au pied du profil
   if (typeof Progression !== "undefined") Progression.profil(x, deb, fin, W, H);   // segments chronométrés (v69)
   // autres participants : coureurs virtuels, amis, fantôme (position sur le tour)
   const surTour = (d) => !entier ? d : route.boucle ? ((d % L) + L) % L : Math.min(L, Math.max(0, d));
@@ -379,6 +382,17 @@ const Son = (function () {
     }
     return b;
   }
+  // (v115) gravel : crissement des cailloux sous les pneus (petits chocs secs), joué en boucle
+  function bufCailloux() {
+    const sr = ctx.sampleRate, L = sr * 3, b = ctx.createBuffer(2, L, sr), g = b.getChannelData(0), dr = b.getChannelData(1);
+    for (let k = 0; k < 1500; k++) {
+      const t0 = Math.floor(Math.random() * L), nn = Math.floor(sr * (0.0015 + Math.random() * 0.006)), a = Math.pow(Math.random(), 2.4) * 0.9, pan = Math.random();
+      for (let i = 0; i < nn; i++) { const x = (Math.random() * 2 - 1) * a * Math.exp(-4 * i / nn), j = (t0 + i) % L; g[j] += x * (1 - pan); dr[j] += x * pan; }
+    }
+    return b;
+  }
+  // volume et couleur du bruit des pneus selon le terrain
+  const BRUIT_SOL = { gravier: [0.5, 2200], cailloux: [1.1, 1500], sable: [0.22, 600], boue: [0.3, 420], gue: [0.15, 1200], pave: [0.5, 700] };
   function init() {
     if (ctx) { if (ctx.state === "suspended") ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -404,7 +418,8 @@ const Son = (function () {
       // pluie : souffle aigu (gouttes lointaines), grondement doux (pluie sur le sol), gouttes proches, chuintement des pneus sur la route mouillée
       const averse = voie("highpass", 1500, 0.5, ciel), sol = voie("lowpass", 700, 0.5, ciel), gouttes = voie("highpass", 900, 0.5, ciel, bufGouttes());
       const mouille = voie("bandpass", 3200, 0.8);
-      n = { maitre, ciel, pneu, vent, roue, lfo, averse, sol, gouttes, mouille, buf };
+      const terre = voie("bandpass", 1800, 0.5, maitre, bufCailloux()), eau = voie("bandpass", 1100, 0.5);   // (v115)
+      n = { maitre, ciel, pneu, vent, roue, lfo, averse, sol, gouttes, mouille, buf, terre, eau };
     } catch (e) { ctx = null; }
   }
   // tonnerre : craquement puis long grondement grave qui roule, quelques secondes après l'éclair (plus ou moins loin)
@@ -443,6 +458,10 @@ const Son = (function () {
     n.sol.g.gain.setTargetAtTime(0.10 * p, t, 0.8);
     n.gouttes.g.gain.setTargetAtTime(0.5 * Math.min(1, p * 1.4), t, 0.8);
     n.mouille.g.gain.setTargetAtTime(0.13 * p * Math.min(v / 12, 1.2), t, k);
+    const rev = revetementA(balade.distance), bs = BRUIT_SOL[rev], f = Math.min(v / 8, 1.3);
+    n.terre.g.gain.setTargetAtTime(bs ? bs[0] * f : 0, t, 0.12);
+    if (bs) n.terre.flt.frequency.setTargetAtTime(bs[1], t, 0.2);
+    n.eau.g.gain.setTargetAtTime(rev === "gue" ? 0.7 * Math.min(v / 4, 1.2) : 0, t, 0.08);
     const ne = audible && monde3d && monde3d.eclairs ? monde3d.eclairs() : -1;
     if (ne > eclairsVus && eclairsVus >= 0 && actif) tonnerre();
     eclairsVus = ne;
@@ -520,7 +539,8 @@ let rampe = null, provFin = null, attenteFinale = false;
 function forcerVeloClm() {
   const sel = $("avatar-velo");
   if (materielVelo(sel.value, $("avatar-roues").value).clm) return;
-  veloAvantClm = sel.value; sel.value = "plasma"; appliquerAvatar(); majMateriel();
+  if (!veloAvantClm) veloAvantClm = sel.value;      // un vélo déjà mis de côté (parcours gravel) reste celui à rendre
+  sel.value = "plasma"; appliquerAvatar(); majMateriel();
   log("Contre-la-montre : vélo de chrono obligatoire, Scott Plasma RC sélectionné (ton vélo reviendra après la course).");
 }
 function rendreVelo() {
@@ -576,7 +596,9 @@ function lancerPeloton() {
     if (departApresEchauffement) { balade.enCours = false; balade.auto = false; balade.vitesse = 0; majBoutonBalade(); }
   } else {
     // (v104) pendant l'échauffement d'un contre-la-montre, on garde le vélo de chrono (il était rendu dès l'entrée dans le monde)
-    if (!(typeof echauffementEnCours === "function" && echauffementEnCours())) rendreVelo();
+    // (v115) parcours gravel : un vélo gravel ; sinon ton vélo revient
+    if (route.gravel && !revoir) Gravel.ajusterVelo();
+    else if (!(typeof echauffementEnCours === "function" && echauffementEnCours())) rendreVelo();
     rampe = null;
   }
   departApresEchauffement = false; provFin = null; attenteFinale = false;
@@ -673,7 +695,7 @@ function majHudPeloton() {
   if (FM) html += FM.html;
   // (v87) CLM par équipe : où sont tes coéquipiers par rapport à toi (pour rester dans la file)
   if (Peloton.ttt() && moi.fini === null && Peloton.parti()) html += '<div class="tt">Ton équipe</div>' + Peloton.equipiers().map((x) => '<div class="pl"><b>★ ' + x.nom + '</b><em>' + (x.ecart >= 0 ? "+" : "−") + Math.abs(Math.round(x.ecart)) + "\u00a0m</em></div>").join("");
-  if (course && moi.fini !== null && !pelotonFinAnnonce) {
+  if (course && moi.fini !== null && !pelotonFinAnnonce && !(typeof Formats !== "undefined" && ["secteurs", "aventure"].includes(Formats.format()))) {   // (v115) ces deux modes ont leur propre annonce
     pelotonFinAnnonce = true;
     if (clm) {
       // (v86) la suite de la course est jouée en accéléré (classement final exact), puis le classement provisoire s'anime jusqu'au final ;
@@ -829,6 +851,7 @@ function construireResume() {
   try { res.rapport = typeof Rapport !== "undefined" ? Rapport.construire(res, session.samples) : ""; } catch (e) { res.rapport = ""; }   // (v97) rapport détaillé
   try { res.format = typeof Formats !== "undefined" ? Formats.resume() : null; } catch (e) { res.format = null; }   // (v94) résultat du format de course
   if (res.format && Formats.rang()) { const fr = Formats.rang(); res.rang = fr; if (course) { course.rang = fr[0]; course.n = fr[1]; course.fini = fr[2]; } }
+  if (res.format && Formats.format() === "aventure") { res.rang = null; course = null; }              // (v115) une aventure n'est pas une course
   try { res.tour = typeof Tour !== "undefined" ? Tour.finEtape() : null; } catch (e) { res.tour = null; }   // (v69 suite) étape d'un Tour : temps, classements, maillots
   try { res.courseSemaine = typeof CourseSemaine !== "undefined" ? CourseSemaine.terminer(course) : null; } catch (e) { res.courseSemaine = null; }   // (v105)
   try { res.prog = Progression.terminer(course); } catch (e) { res.prog = null; }   // expérience, défis et badges (v69)

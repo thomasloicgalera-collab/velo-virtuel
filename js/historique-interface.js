@@ -265,6 +265,7 @@ function reinitialiserSeance() {
   if (typeof Tour !== "undefined") Tour.quitterEtape();          // (v69 suite) une étape de Tour non terminée devra être recourue
   if (typeof CourseSemaine !== "undefined") CourseSemaine.quitter();   // (v105)
   if (typeof Progression !== "undefined") { Progression.oublierSortie(); Progression.majAccueil(); }
+  Gravel.oublier();
   majBoutonBalade(); majStats(); lancerPeloton();
 }
 
@@ -500,7 +501,7 @@ $("fichier-sauvegarde").addEventListener("change", async (e) => {
 const TOUCHES = [
   ["Espace", "Pause / reprise"], ["V ou 1 à 6", "Changer de caméra (6 = télévision)"], ["F", "Plein écran"], ["P", "Prendre une photo (à télécharger à la fin, pour Strava)"], ["H", "Cacher / montrer les encarts (HUD)"],
   ["↑ / ↓", "Séance ERG : intensité +5 % / −5 % ; sinon réalisme de la pente ±10 %"], ["N", "Séance ERG : passer à l’intervalle suivant"],
-  ["M", "Couper / remettre le son"], ["C", "Compteur : page suivante"], ["I", "Afficher / cacher les images par seconde"], ["E", "Ouvrir le deuxième écran (tableau de bord)"], ["K", "Afficher / cacher cette aide"]
+  ["M", "Couper / remettre le son"], ["C", "Compteur : page suivante"], ["← →", "Gravel : choisir sa trajectoire"], ["G", "Aventure gravel : manger un gel"], ["I", "Afficher / cacher les images par seconde"], ["E", "Ouvrir le deuxième écran (tableau de bord)"], ["K", "Afficher / cacher cette aide"]
 ];
 function basculerAideClavier() {
   const a = $("aide-clavier");

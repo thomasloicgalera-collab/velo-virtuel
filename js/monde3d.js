@@ -20,6 +20,8 @@ const Monde3D = (function () {
   const SUN = (function () { const x = -0.7, y = 0.55, z = -0.25, n = Math.hypot(x, y, z); return { x: x / n, y: y / n, z: z / n }; })();
 
   const THEMES = {
+    // (v114) les six pays (js/pays3d.js)
+    ...Pays3D.THEMES,
     campagne: {
       nom: "Campagne et collines",
       cielHaut: 0x4a9be0, cielHorizon: 0xd9ecf7, brume: 0xd9ecf7, fogProche: 150, fogLoin: 620, soleil: 0xfff0d6,
@@ -728,7 +730,7 @@ const Monde3D = (function () {
     if (osm) {
       for (const a of osm.arbres || []) ajoutPt(a[0], a[1], 0, a[2]);
       // arbres LiDAR HD : ils sont déjà tous là, à leur vraie place ; sinon on remplit forêts, parcs et jardins
-      const esp = osm.arbresLidar ? {} : { foret: 7, parc: 18, herbe: 40, urbain: 32 };
+      const esp = osm.arbresLidar && !(ign && ign.hors) ? {} : { foret: 7, parc: 18, herbe: 40, urbain: 32 };
       let budget = 60000;
       for (const z of osm.zones || []) {
         const e0 = esp[z.k]; if (!e0 || !z.r.length) continue;
@@ -745,6 +747,7 @@ const Monde3D = (function () {
           const px = gx + (hash(gx * 0.37 + gz * 1.13) - 0.5) * e * 1.6, pz = gz + (hash(gx * 1.71 - gz * 0.29 + 9) - 0.5) * e * 1.6;
           const dn = 0.5 + 0.5 * Math.sin(px * 0.021 + Math.sin(pz * 0.017) * 2) * Math.cos(pz * 0.019 + 0.8);   // bosquets et clairières
           if (hash(px * 0.77 + pz * 1.31) > (z.k === "foret" ? 0.4 + 0.6 * dn : 0.1 + 0.9 * dn * dn)) continue;
+          if (osm.arbresLidar && !horsLidar(ign, px, pz)) continue;          // (v115) les arbres LiDAR s’arrêtent à la frontière
           if (dansAnneaux(z.r, px, pz)) { ajoutPt(px, pz, z.k === "foret" ? 1 : 2); n++; }
         }
         budget -= n;
@@ -1405,9 +1408,16 @@ const Monde3D = (function () {
     return _zc;
   }
 
+  /* (v114) les six pays (js/pays3d.js) : on leur prête les outils du monde 3D */
+  const pays = Pays3D.installer({
+    get T() { return T; }, hash, lisse01, F, dl, ville, alt3d, route: () => route, th: () => th, nom: () => themeNom, saison: () => saison,
+    reliefBrut: (d, u) => reliefBrut(d, u), partieCouleur: (g, k) => partieCouleur(g, k), fusionnerCouleur: (p) => fusionnerCouleur(p), geoDecor: (n) => geoDecor(n), maison3: (o) => maison3(o), get outils() { return P3; }
+  });
+  
   /* ---------- Relief et couleurs du terrain ---------- */
   function reliefBrut(d, u) {
     if (th.mer) return reliefMer(d, u);
+    if (th.pays) return pays.relief(d, u);
     const a = Math.abs(u);
     if (a <= 6) return 0;
     const k = lisse01((a - 6) / th.largeur);
@@ -1465,6 +1475,7 @@ const Monde3D = (function () {
     const n1 = 0.5 + 0.5 * Math.sin(d * F(0.021) + u * 0.043 + 0.7 * Math.sin(d * F(0.007)));
     const n2 = 0.5 + 0.5 * Math.sin(d * F(0.083) + u * 0.121 + 1.7);
     out.copy(c.herbe1).lerp(c.herbe2, n1 * 0.8 + n2 * 0.2);
+    if (th.pays) { pays.couleur(d, u, rel, n1, n2, out); return; }
     if (th.mer) { couleurMer(d, u, n1, n2, out); if (a < 9) out.lerp(c.accotement, Math.min(1, (9 - a) / 4)); return; }
     if (th.toscane) {                                   // damier de champs : blé doré, prés verts, terre labourée, herbe sèche
       if (!cTosc) cTosc = { labour: new T.Color(0x7d5e40), blanc: new T.Color(0xe2dccd) };
@@ -1859,6 +1870,7 @@ const Monde3D = (function () {
   // essence d'un arbre des mondes fabriqués
   function especeTheme(alea, grand) {
     const r = (alea * 7.31) % 1;
+    if (th.pays) return pays.espece(alea);
     if (th.kona) return r < 0.6 ? "palmier" : "dattier";
     if (th.palmiers) return r < 0.5 ? "palmier" : r < 0.82 ? "pin_parasol" : "olivier";
     if (th.cactus) return "cactus";
@@ -1878,6 +1890,7 @@ const Monde3D = (function () {
     g.setAttribute("uv", new T.BufferAttribute(new Float32Array(nv * 2), 2));
     g.setAttribute("aSol", new T.BufferAttribute(new Float32Array(nv), 1));   // 1 + distance à l'axe de la route (0 : inconnue, mondes réels)
     g.setAttribute("aRue", new T.BufferAttribute(new Float32Array(nv * 2), 2));   // (v69) distance le long de la route (moins `rueOff`) et écart signé à l'axe : sol de la ville
+    g.setAttribute("aEau", new T.BufferAttribute(new Float32Array(nv * 3), 3));   // (v114) plans d'eau des pays (voir LAC_SOL)
     const idx = [];
     for (let i = 0; i < N_TOT - 1; i++) for (let j = 0; j < NC - 1; j++) {
       const a = i * NC + j, b = a + 1, c = a + NC, d = c + 1;
@@ -1885,7 +1898,8 @@ const Monde3D = (function () {
     }
     g.setIndex(idx);
     const tH = texHerbe(); tH0 = tH;   // gardée : la ville de nuit retire la texture du sol
-    if (!solU.uTerre.value) solU.uTerre.value = new T.Color(0x6e5a44);   // (Three.js n'est prêt qu'ici)
+    if (!solU.uTerre.value) solU.uTerre.value = new T.Color(0x6e5a44);
+    if (!solU.uEauF.value) for (const k of ["uEauF", "uEauB", "uEauT"]) solU[k].value = new T.Color(0x204050);   // (Three.js n'est prêt qu'ici)
     matTerPlaine = new T.MeshLambertMaterial({ vertexColors: true, map: tH, bumpMap: tH, bumpScale: 0.9 });
     matTerMontagne = new T.MeshPhongMaterial({ vertexColors: true, map: tH, bumpMap: tH, bumpScale: 0.9, flatShading: true, shininess: 0, specular: 0x000000 });
     // sol sans répétition visible : la texture est lue deux fois (échelles et angles différents) et mélangée par taches, avec de grandes variations de clarté ;
@@ -1894,10 +1908,11 @@ const Monde3D = (function () {
     for (const m of [matTerPlaine, matTerMontagne]) {
       m.onBeforeCompile = (s) => {
         Object.assign(s.uniforms, solU, Effets3D.air, { uSolV: Effets3D.rim.uRimS, uSolC: Effets3D.rim.uRimC });
-        s.vertexShader = "attribute float aSol;\nattribute vec2 aRue;\nvarying float vSol;\nvarying vec2 vRue, vSolUv;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n  vSol = aSol; vRue = aRue; vSolUv = uv;");
+        s.vertexShader = "attribute float aSol;\nattribute vec2 aRue;\nattribute vec3 aEau;\nvarying vec3 vEau;\nvarying float vSol;\nvarying vec2 vRue, vSolUv;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n  vSol = aSol; vRue = aRue; vSolUv = uv; vEau = aEau;");
         s.fragmentShader = [
           "uniform vec3 uTerre; uniform float uTerreK, uSec, uDemi, uVille;",
           "uniform float uMer, uRuis, uAirT, uJour, uClair; uniform vec3 uSolV, uSolC;", Effets3D.CIEL,
+          "uniform float uLac, uChamps; uniform vec3 uEauF, uEauB, uEauT; varying vec3 vEau;",
           "varying float vSol; varying vec2 vRue, vSolUv;",
           "float hS(vec2 p) { vec3 q = fract(mod(p, 289.0).xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }",
           "float bS(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);",
@@ -1905,7 +1920,8 @@ const Monde3D = (function () {
           "float fS(vec2 p) { return 0.5 * bS(p) + 0.3 * bS(p * 2.03 + 5.1) + 0.2 * bS(p * 4.01 + 9.7); }",
           "float vagueS(vec2 p, float t, float fin) { return bS(p * 0.17 + vec2(t * 0.11, t * 0.07)) + 0.45 * bS(p * 0.53 - vec2(t * 0.19, -t * 0.1)) + 0.17 * fin * bS(p * 1.7 + vec2(-t * 0.33, t * 0.29)); }",
           s.fragmentShader].join("\n")
-          .replace("#include <output_fragment>", [MER_SOL, RUISSEAU_SOL].join("\n"))
+          .replace("#include <output_fragment>", [MER_SOL, RUISSEAU_SOL, Pays3D.LAC_SOL].join("\n"))
+          .replace("#include <alphamap_fragment>", Pays3D.CHAMPS_SOL + "\n#include <alphamap_fragment>")
           .replace("#include <map_fragment>", [
           "  float solL = 1.0, solFin = 0.0;",
           "  vec2 solP = mod(vSolUv * 10.0, 2048.0);                    // position au sol en mètres (repliée tous les 2 km pour garder la précision)",
@@ -1965,12 +1981,14 @@ const Monde3D = (function () {
     ruban = new T.Mesh(gr, new T.MeshLambertMaterial({ map: null, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     // secteurs de chemin blanc (Toscane) : la route est redessinée pixel par pixel en terre blanche damée, deux traces de roues, cailloux, herbe sur les bords
     rubU.uCiel = { value: new T.Color(0x9fb8d0) }; rubU.uMiroir = { value: 0.3 };   // (v109) reflet du ciel sur la chaussée
-    rubU.uSect = { value: [0, 1, 2, 3, 4, 5].map(() => new T.Vector3(-1, -1, 0)) };   // (v69 suite) 6 secteurs ; z = 1 : pavés
+    rubU.uSect = { value: Array.from({ length: N_SECT }, () => new T.Vector3(-1, -1, 0)) };   // z : code du revêtement (js/gravel.js ; 0 chemin, 1 pavés)
+    rubU.uTeinte = { value: new T.Color(0.70, 0.65, 0.55) }; rubU.uBordure = { value: new T.Color(0.42, 0.40, 0.22) };   // (v115) couleur de la piste et de ses bords
     ruban.material.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, rubU, Effets3D.air, { tBit: { value: Effets3D.texBitume() }, uSolV: Effets3D.rim.uRimS, uSolC: Effets3D.rim.uRimC });
       s.vertexShader = "varying vec2 vMonde;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvMonde = transformed.xz;");
       s.fragmentShader = [
-        "uniform vec3 uSect[6]; uniform float uNS, uLoop, uUse, uBrill;",
+        "uniform vec3 uSect[" + N_SECT + "]; uniform float uNS, uLoop, uUse, uBrill, uBase;",
+        "uniform vec3 uTeinte, uBordure; float gEau = 0.0, gBosse = 0.0;",
         "uniform sampler2D tBit; uniform vec3 uSolV, uSolC, uCiel; uniform float uMiroir; varying vec2 vMonde; float gTerre = 0.0;",
         "uniform float uHumide, uGoutte, uAirT; float gMouille = 0.0, gFlaque = 0.0;", Effets3D.CIEL,
         "float hR(vec2 p) { vec3 q = fract(mod(p, 289.0).xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }",
@@ -2009,10 +2027,17 @@ const Monde3D = (function () {
         "      tr.rgb *= 1.0 - 0.12 * (1.0 - smoothstep(irr, irr + 0.06, bd)) * (1.0 - eff);",
         "    }",
         "  }",
-        "  if (uNS > 0.5) {",
+        "  if (uNS > 0.5 || uBase > 0.5) {",
         "    float dR = vUv.y * 12.0; if (uLoop > 0.0) dR = mod(dR, uLoop);",
-        "    float gS = 0.0, gP = 0.0;",
-        "    for (int i = 0; i < 6; i++) { if (float(i) < uNS) { float m = smoothstep(uSect[i].x - 6.0, uSect[i].x + 6.0, dR) * (1.0 - smoothstep(uSect[i].y - 6.0, uSect[i].y + 6.0, dR)); if (uSect[i].z > 0.5) gP = max(gP, m); else gS = max(gS, m); } }",
+        "    float gS = 0.0, gP = 0.0, gC = 0.0, gA = 0.0, gB = 0.0, gG = 0.0, gR = 0.0;",
+        "    for (int i = 0; i < " + N_SECT + "; i++) { if (float(i) < uNS) {",
+        "      float code = uSect[i].z, f = code > 4.5 && code < 5.5 ? 1.5 : 5.0;",
+        "      float m = smoothstep(uSect[i].x - f, uSect[i].x + f, dR) * (1.0 - smoothstep(uSect[i].y - f, uSect[i].y + f, dR));",
+        "      if (code < 0.5) gS = max(gS, m); else if (code < 1.5) gP = max(gP, m); else if (code < 2.5) gC = max(gC, m); else if (code < 3.5) gA = max(gA, m);",
+        "      else if (code < 4.5) gB = max(gB, m); else if (code < 5.5) gG = max(gG, m); else gR = max(gR, m);",
+        "    } }",
+        "    if (uBase > 0.5) gS = max(gS, 1.0 - gR);",
+        "    else gS = max(gS, max(gC, max(gA, max(gB, gG))));",
         // (v69 suite) secteur pavé : pavés de 16 × 13 cm en rangs décalés, bombés, joints de terre, herbe et boue sur les bords, chaussée bombée ; détails estompés au loin
         "    if (gP > 0.0) {",
         "      vec2 P = vec2(vUv.x * 7.0, mod(dR, 2048.0));",
@@ -2033,15 +2058,66 @@ const Monde3D = (function () {
         "    if (gS > 0.0) {",
         "      vec2 P = vec2(vUv.x * 7.0, mod(dR, 2048.0));",
         "      float n = 0.55 * bR(P * 1.3) + 0.3 * bR(P * 4.1 + 3.0) + 0.15 * mix(0.5, bR(P * 11.0 + 7.0), 1.0 - smoothstep(0.25, 0.9, length(fwidth(P * 11.0))));",
-        "      vec3 g = vec3(0.70, 0.65, 0.55) * (0.86 + 0.26 * n);",
+        "      vec3 g = uTeinte * (0.86 + 0.26 * n);",
         "      float tr1 = exp(-pow((vUv.x - 0.3) / 0.06, 2.0)) + exp(-pow((vUv.x - 0.7) / 0.06, 2.0));",
         "      g *= 1.0 - 0.13 * tr1 * (0.7 + 0.3 * bR(P * 2.0));                          // deux traces de roues tassées",
         "      float fA = 1.0 - smoothstep(0.25, 0.9, length(fwidth(P * 22.0)));            // petits détails estompés au loin (pas de rayures)",
         "      float cx = mix(0.5, bR(P * 22.0), fA);",
-        "      g = mix(g, vec3(0.88, 0.85, 0.78), smoothstep(0.82, 0.95, cx) * (1.0 - tr1 * 0.6));   // petits cailloux clairs",
+        "      g = mix(g, uTeinte * 1.28 + 0.04, smoothstep(0.82, 0.95, cx) * (1.0 - tr1 * 0.6));   // petits cailloux clairs",
         "      g *= 1.0 - 0.25 * fA * smoothstep(0.8, 0.97, bR(P * 17.0 + 5.0));             // et quelques sombres",
-        "      float bord = smoothstep(0.1, 0.0, vUv.x) + smoothstep(0.9, 1.0, vUv.x);",
-        "      g = mix(g, vec3(0.42, 0.40, 0.22), bord * (0.5 + 0.5 * bR(P * 3.0)));        // herbe qui mange les bords",
+        "      float fB = 1.0 - smoothstep(0.25, 0.9, length(fwidth(P * 9.0)));",
+        "      if (gC > 0.0) {",
+        "        vec3 col = uTeinte * (0.74 + 0.36 * bR(P * 2.2));",
+        "        float rel = 0.0;",
+        "        for (int k = 0; k < 2; k++) {                                              // deux tailles de pierres, posées de travers",
+        "          float e = k == 0 ? 6.5 : 14.0;",
+        "          vec2 q = P * e + vec2(bR(P * 4.0 + float(k) * 9.0), bR(P * 4.0 + 7.0)) * 1.7, id = floor(q), f = fract(q) - 0.5;",
+        "          vec2 o = f - (vec2(hR(id), hR(id + 5.0)) - 0.5) * 0.5;",
+        "          float a = hR(id + 9.0) * 3.14, h = hR(id + 1.7 + float(k));",
+        "          o = vec2(cos(a) * o.x + sin(a) * o.y, cos(a) * o.y - sin(a) * o.x) * vec2(1.0, 1.55);",
+        "          float pierre = smoothstep(0.44, 0.34, length(o) + 0.12 * bR(q * 3.0)) * step(0.42 + 0.1 * float(k), h);",
+        "          float lumiere = 0.78 + 0.5 * hR(id + 2.3) + 0.55 * clamp(f.y - f.x, -0.4, 0.4);",
+        "          col *= 1.0 - 0.28 * smoothstep(0.58, 0.4, length(o)) * (1.0 - pierre) * step(0.42, h);   // ombre au pied de la pierre",
+        "          col = mix(col, uTeinte * lumiere, pierre);",
+        "          rel = max(rel, pierre);",
+        "        }",
+        "        col = mix(uTeinte * 0.86 * (0.9 + 0.2 * bR(P * 2.2)), col, fB);",
+        "        g = mix(g, col, gC); gBosse = max(gBosse, gC * rel * fB);",
+        "      }",
+        "      if (gA > 0.0) {",
+        "        vec3 sab = mix(uTeinte, vec3(0.66, 0.46, 0.22), 0.65) * (0.88 + 0.2 * n) * (0.9 + 0.2 * bR(P * 7.0));",
+        "        if (dot(uTeinte, vec3(0.33)) < 0.3) sab = uTeinte * (0.85 + 0.2 * n);",
+        "        float orn = exp(-pow((vUv.x - 0.38 - 0.05 * sin(P.y * 0.31)) / 0.035, 2.0)) + exp(-pow((vUv.x - 0.64 - 0.06 * sin(P.y * 0.23 + 2.0)) / 0.03, 2.0));",
+        "        sab *= 1.0 - 0.3 * orn;",
+        "        sab *= 1.0 + 0.09 * sin(P.y * 14.0 + 5.0 * bR(P * 1.4)) * fB;",
+        "        g = mix(g, sab, gA);",
+        "      }",
+        "      if (gB > 0.0) {",
+        "        vec3 bou = vec3(0.23, 0.16, 0.10) * (0.8 + 0.4 * n);",
+        "        float orn = exp(-pow((vUv.x - 0.36) / 0.05, 2.0)) + exp(-pow((vUv.x - 0.66) / 0.05, 2.0));",
+        "        bou *= 1.0 - 0.28 * orn;",
+        "        float fl = smoothstep(0.54, 0.66, bR(P * vec2(0.9, 0.55) + 21.0) + 0.14 * orn);",
+        "        bou = mix(bou, vec3(0.14, 0.10, 0.06), fl);",
+        "        g = mix(g, bou, gB); gEau = max(gEau, gB * (0.12 + 0.55 * fl));",
+        "      }",
+        "      if (gG > 0.0) {",
+        "        float c = bR(P * 7.0), c2 = bR(P * 16.0 + 3.0);",
+        "        vec3 fond = vec3(0.24, 0.22, 0.17) * (0.55 + 0.7 * c + 0.3 * c2 * fB);",
+        "        float vague = bR(P * vec2(3.0, 1.6) + vec2(uAirT * 0.9, uAirT * 0.35));",
+        "        vec3 eau = mix(fond, vec3(0.10, 0.20, 0.24), 0.45);",
+        "        eau += vec3(0.5, 0.56, 0.6) * smoothstep(0.76, 0.9, vague) * 0.16;",
+        "        g = mix(g, eau, gG); gEau = max(gEau, gG * (0.75 + 0.25 * vague));",
+        "      }",
+        "      float lb = uBase > 0.5 ? 0.17 : 0.1;",
+        "      float bx = min(vUv.x, 1.0 - vUv.x) + (bR(P * 1.9 + 31.0) - 0.5) * 0.09 + (bR(P * 6.0) - 0.5) * 0.04;",
+        "      float bord = uBase > 0.5 ? 1.0 - smoothstep(lb - 0.07, lb + 0.02, bx) : smoothstep(0.1, 0.0, vUv.x) + smoothstep(0.9, 1.0, vUv.x);",
+        "      float brins = smoothstep(0.3, 0.55, bord * (0.2 + 1.7 * bR(P * vec2(11.0, 7.0))));",
+        "      g = mix(g, uBordure * (0.45 + 0.75 * bR(P * 14.0)), mix(bord * 0.7, brins, fB) * (1.0 - gG));        // herbe qui mange les bords",
+        "      if (uBase > 0.5) {                                                           // ligne d'herbe au milieu du chemin",
+        "        float milieu = exp(-pow((vUv.x - 0.5) / 0.055, 2.0)) * smoothstep(0.45, 0.72, bR(P * vec2(2.4, 0.5) + 41.0)) * (1.0 - max(gC, max(gA, max(gB, gG))));",
+        "        g = mix(g, uBordure * (0.8 + 0.4 * bR(P * 9.0)), milieu * 0.8);",
+        "      }",
+        "      gEau *= 1.0 - bord;",
         "      tr.rgb = mix(tr.rgb, g, gS); gTerre = max(gTerre, gS);",
         "    }",
         "  }",
@@ -2076,7 +2152,14 @@ const Monde3D = (function () {
         "}"].join("\n"))
         .replace("#include <output_fragment>", [
         "#include <output_fragment>",
-        "if (gMouille > 0.0) {",
+        "if (gEau > 0.0) {",
+        "  vec3 V = normalize(vViewPosition), hv = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);",
+        "  float F = 0.05 + 0.95 * pow(1.0 - clamp(dot(nPlat, V), 0.0, 1.0), 4.0);",
+        "  float refl = gEau * min(0.7, F + 0.12);",
+        "  gl_FragColor.rgb = mix(gl_FragColor.rgb, cielVers(abs(dot(reflect(-V, nPlat), hv)) + 0.08), refl);",
+        "  gl_FragColor.a = 1.0 - refl;",
+        "}",
+        "if (gMouille > 0.0 && gEau <= 0.0) {",
         "  vec3 V = normalize(vViewPosition), hv = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);",
         "  float F = 0.02 + 0.98 * pow(1.0 - clamp(dot(normal, V), 0.0, 1.0), 5.0);",
         "  float refl = gMouille * mix(min(0.42, F * 1.3 + 0.035), min(0.85, F + 0.26), gFlaque) * (1.0 - 0.8 * gTerre);",
@@ -2091,7 +2174,7 @@ const Monde3D = (function () {
         "  totalEmissiveRadiance += uSolC * sp * uBrill * (1.0 - gTerre);",
         "  totalEmissiveRadiance += uCiel * (pow(rasant, 1.5) * uMiroir * (1.0 - gTerre)); }"].join("\n"));
     };
-    ruban.material.customProgramCacheKey = () => "ruban6";
+    ruban.material.customProgramCacheKey = () => "ruban7";
     ruban.frustumCulled = false;
     ruban.receiveShadow = true;
     scene.add(ruban);
@@ -2652,7 +2735,7 @@ const Monde3D = (function () {
       uCheveux: { value: k.cheveux }, uSourcils: { value: new T.Color(0x2a1d14) }, uLevres: { value: new T.Color(0xb36a5e) },
       uEpCh: { value: 0.007 }, uFinS: { value: 0 }, uRecul: { value: 0 }, uNuque: { value: 0 }, uRase: { value: 0 }, uBarbe: { value: 0 }, uSansTete: { value: 0 },
       uTexPeau: { value: texC("peauH") }, uTexOmbre: { value: texC("ombreH") },
-      uFace: { value: new T.Vector3(1.6482, -0.1264, -0.073) }, uRouge: { value: 0 }, uSueur: { value: 0 }, uTaille: { value: 1.03 }, uPlis: { value: 0 }, uJN: { value: new T.Vector3(0, 1.49, 0) }, uPli: { value: new T.Vector2() }, uCeintP: { value: new T.Vector3(0, 1, 0) }, uCeintN: { value: new T.Vector3(0, 1, 0) }, uMusK: { value: 0 }, uMus: { value: new T.Vector4(1, 1, 1, 1) },
+      uFace: { value: new T.Vector3(1.6482, -0.1264, -0.073) }, uRouge: { value: 0 }, uSueur: { value: 0 }, uBoue: { value: 0 }, uTaille: { value: 1.03 }, uPlis: { value: 0 }, uJN: { value: new T.Vector3(0, 1.49, 0) }, uPli: { value: new T.Vector2() }, uCeintP: { value: new T.Vector3(0, 1, 0) }, uCeintN: { value: new T.Vector3(0, 1, 0) }, uMusK: { value: 0 }, uMus: { value: new T.Vector4(1, 1, 1, 1) },
       uJH: { value: new T.Vector3() }, uJK: { value: new T.Vector3() }, uJA: { value: new T.Vector3() }, uJS: { value: new T.Vector3() }, uJE: { value: new T.Vector3() }, uJW: { value: new T.Vector3() } };   // (v106) repère du visage (yeux, bouche) et joues rouges dans l'effort
     m.userData.u = u;
     m.onBeforeCompile = (sh) => {
@@ -2672,7 +2755,7 @@ const Monde3D = (function () {
           "  float mch = uRecul > 0.5 ? 0.0 : smoothstep(-0.003, 0.006, champChev(aChev));\n" +
           "  float mb = masqueBarbe(aVisage, aChev, 0.003) * (uBarbe > 3.5 ? 0.006 : (uBarbe > 0.5 && uBarbe < 1.5 ? 0.0006 : 0.0025));\n" +
           "  transformed += objectNormal * (mch * uEpCh + mb + 0.55 * muscles(aBind));");
-      sh.fragmentShader = "uniform vec3 uPeau, uMaillot, uCuissard, uGant, uChaussette, uCheveux, uSourcils, uLevres;\nuniform float uLong, uSansTete, uFinS;\nuniform sampler2D uTexPeau, uTexOmbre;\nuniform vec3 uFace;\nuniform float uRouge, uSueur;\nvarying vec4 vZone, vVisage, vChev;\nvarying float vJambe;\nvarying vec3 vBind;\nvarying vec2 vUvC;\n" + commun + GLSL_TENUE + "varying vec3 vPose;\nuniform vec3 uCeintP, uCeintN;\n" +
+      sh.fragmentShader = "uniform vec3 uPeau, uMaillot, uCuissard, uGant, uChaussette, uCheveux, uSourcils, uLevres;\nuniform float uLong, uSansTete, uFinS;\nuniform sampler2D uTexPeau, uTexOmbre;\nuniform vec3 uFace;\nuniform float uRouge, uSueur, uBoue;\nfloat hBoue(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }\nfloat nBoue(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);\n  return mix(mix(mix(hBoue(i), hBoue(i + vec3(1.0, 0.0, 0.0)), f.x), mix(hBoue(i + vec3(0.0, 1.0, 0.0)), hBoue(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),\n             mix(mix(hBoue(i + vec3(0.0, 0.0, 1.0)), hBoue(i + vec3(1.0, 0.0, 1.0)), f.x), mix(hBoue(i + vec3(0.0, 1.0, 1.0)), hBoue(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z); }\nvarying vec4 vZone, vVisage, vChev;\nvarying float vJambe;\nvarying vec3 vBind;\nvarying vec2 vUvC;\n" + commun + GLSL_TENUE + "varying vec3 vPose;\nuniform vec3 uCeintP, uCeintN;\n" +
         "float hash3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }\n" +
         "float bruit3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);\n" +
         "  return mix(mix(mix(hash3(i), hash3(i + vec3(1.0, 0.0, 0.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 0.0)), hash3(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),\n" +
@@ -2739,6 +2822,10 @@ const Monde3D = (function () {
           // sueur ou pluie : le tissu fonce, d'abord sur la poitrine et le haut du dos
           "    float tache = (1.0 - smoothstep(0.05, 0.17, length(vec2(vBind.x * 1.5, vBind.y - uJS.y + 0.1)) + 0.012 * sin(vBind.x * 90.0) * sin(vBind.y * 70.0))) * step(0.5, hab.x * 1000.0);\n" +
           "    cz *= 1.0 - uSueur * (0.09 + 0.24 * tache);\n  }\n" +
+          "  if (uBoue > 0.01) {                                            // (v115) éclaboussures : mollets surtout, puis cuisses et bas du dos\n" +
+          "    float haut = 1.0 - smoothstep(0.2, 1.05, vBind.y), dos = step(vBind.z, -0.02) * (1.0 - smoothstep(1.15, 1.5, vBind.y)) * (1.0 - smoothstep(0.08, 0.17, abs(vBind.x)));\n" +
+          "    float n = 0.6 * nBoue(vBind * 34.0) + 0.4 * nBoue(vBind * 90.0), seuil = 0.8 - uBoue * (0.42 * haut + 0.3 * dos);\n" +
+          "    cz = mix(cz, vec3(0.17, 0.105, 0.05) * (0.8 + 0.5 * n), smoothstep(seuil, seuil + 0.05, n) * step(0.02, haut + dos) * 0.93);\n  }\n" +
           "  vec4 diffuseColor = vec4( cz, opacity );")
         // ombres des muscles : la normale suit la pente du relief à l'écran
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" +
@@ -3672,7 +3759,7 @@ const Monde3D = (function () {
     if (!R.velos[id] && id) { const vd = fabriquerVelo(id); R.velos[id] = vd || false; if (vd) for (const o of vd.tous) { o.visible = false; c.g.add(o); } }
     if (!R.roues[rid] && rid) { const W = fabriquerRoues(rid); R.roues[rid] = W || false; if (W) { c.roueAv.add(W.av); c.roueAr.add(W.ar); } }
     R.vd = R.velos[id] || null; R.rr = R.roues[rid] || null;
-    if (R.vd && R.rr) { const fl = R.vd.def.flanc || [0.06, 0.06, 0.06]; for (const m of R.rr.flancs) m.color.setRGB(fl[0], fl[1], fl[2]); }
+    if (R.vd && R.rr) { const fl = R.vd.def.flanc || [0.06, 0.06, 0.06]; for (const m of R.rr.flancs) m.color.setRGB(fl[0], fl[1], fl[2]); reglerPneus(R.rr, R.vd.def); }
     R.cle = "";
   }
   // passe du coureur simplifié au coureur réaliste (et inversement)
@@ -3961,7 +4048,7 @@ function jeterCoureur(c) {
   // dRef : distance affichée du cycliste ; les écarts avec l'utilisateur sont conservés tels quels
   // couleur principale des modèles de vélo des coureurs virtuels (d'après les vélos détaillés de js/velos.js)
   const COUL_VELO_IA = { v5rs: 0xe9ebee, foil: 0x6e7175, madone: 0xe6e2d6, dogma: 0xb3141a, plasma: 0xdfe6e8, speed: 0x6640c8, triton: 0x1d1e21, tritonb: 0x84d4ca,
-    c68: 0xd9dadb, bmc: 0x45474b, noah: 0x5a4410, addict: 0xdfe3e4 };
+    c68: 0xd9dadb, bmc: 0x45474b, noah: 0x5a4410, addict: 0xdfe3e4, astr: 0x9fbfba, kanzo: 0x1c1d1c };
   function majIA(e, dt, dRef) {
     const L = e.peloton || [];
     // (v99) seuls les `perf.reel` coureurs les plus proches (le long de la route) ont le corps réaliste, les autres sont simplifiés
@@ -4308,12 +4395,20 @@ function jeterCoureur(c) {
     reglagesPos[cle] = r;
     return r;
   }
+  // (v115) définition d'un vélo : les gravel « Dune, Forêt, Ardoise » reprennent le cadre d'un vélo de route, repeint, avec des pneus à flancs beiges ;
+  // les gravel modélisés d'après photos (astr, kanzo) ont leur cadre, leur transmission (mono) et leurs flancs (pneu)
+  function defDe(id) {
+    if (typeof VELOS === "undefined") return null;
+    const gv = typeof Gravel !== "undefined" ? Gravel.VELOS[id] : null, gr = gv && gv.base ? gv : null, d = VELOS.velos.find((v) => v.id === (gr ? gr.base : id));
+    if (!d) return null;
+    return gr ? Object.assign({}, d, { id, base: gr.base, gravel: true, couleur: gr.couleur, flanc: [0.36, 0.22, 0.1] }) : d;
+  }
   // définition du vélo détaillé choisi (VELOS.velos), ou null
   const defsVelo = {};
   function defVelo() {
     const id = apparence.velo;
     if (!id || id === "simple" || typeof VELOS === "undefined") return null;
-    if (defsVelo[id] === undefined) defsVelo[id] = VELOS.velos.find((v) => v.id === id) || null;
+    if (defsVelo[id] === undefined) defsVelo[id] = defDe(id);
     return defsVelo[id];
   }
   /* ---------- (v108) Compteur sur le guidon (écran dessiné par js/compteur.js) ----------
@@ -4425,18 +4520,23 @@ function jeterCoureur(c) {
   }
   // fabrique un exemplaire du vélo détaillé id (formes partagées, matières propres), sans le placer : aussi pour les coureurs virtuels
   function fabriquerVelo(id) {
-    const def = typeof VELOS !== "undefined" ? VELOS.velos.find((v) => v.id === id) : null;
+    const def = defDe(id);
     if (!def) return null;
     const G = { cadre: new T.Group(), cadreIn: new T.Group(), pedalier: new T.Group(), pedale: new T.Group(), selle: new T.Group(), cintre: new T.Group(), socle: new T.Group(), ext: new T.Group() };
     G.cadre.add(G.cadreIn); G.cadre.position.set(0, BBY, 0); G.cadreIn.position.set(0, -BBY, 0);   // le cadre s'abaisse autour du pédalier
     G.pedalier.position.set(0, BBY, BBZ);
     let teinte = null, matTige = null;
     for (const p of VELOS.pieces) {
-      if (p.roue || (p.selle ? p.selle !== def.selle : p.velo ? p.velo !== id : false)) continue;     // les roues sont construites à part (construireRoues)
+      if (p.roue || (p.selle ? p.selle !== def.selle : p.velo ? p.velo !== (def.base || id) : false)) continue;     // les roues sont construites à part (construireRoues)
       if (p.clm ? !def.clm : def.clm && p.g === "cintre") continue;   // chrono : manchettes et prolongateurs (socle, ext) au lieu du cintre de route
+      // (v115) plateau unique : les plateaux, dérailleurs et chaîne communs laissent la place aux pièces du vélo
+      if (def.mono && !p.velo && !p.c && (p.g === "pedalier" ? p.m === "metal" : p.g === "cadre")) continue;
       const geo = geoPiece(p);
       let mat;
-      if (p.c) {                     // cadre peint : couleurs par sommet propres à ce vélo (la forme peut être partagée)
+      if (p.c && def.couleur !== undefined) {       // (v115) cadre gravel repeint : une seule couleur, peinture mate
+        teinte = new T.Color(def.couleur);
+        mat = verni({ color: teinte.clone(), roughness: 0.48, metalness: 0.12 });
+      } else if (p.c) {              // cadre peint : couleurs par sommet propres à ce vélo (la forme peut être partagée)
         const c8 = geo.attributes.color.array;
         let r = 0, g = 0, b = 0; for (let i = 0; i < c8.length; i += 3) { r += c8[i]; g += c8[i + 1]; b += c8[i + 2]; }
         const n = c8.length / 3 * 255; teinte = new T.Color(r / n, g / n, b / n);
@@ -4459,6 +4559,7 @@ function jeterCoureur(c) {
   // roues détaillées (génériques de 35 à 65 mm, lenticulaire, et les 15 paires de la v101), montables sur tous les vélos :
   // rangées dans les groupes roueAv / roueAr qui tournent
   const rouesFaites = {};
+  const geosGravel = new Map();           // (v115) formes des pneus gravel, partagées par tous les coureurs
   function construireRoues(rid) {
     if (rouesFaites[rid] !== undefined) return rouesFaites[rid];
     const R = fabriquerRoues(rid);
@@ -4481,14 +4582,44 @@ function jeterCoureur(c) {
         cible.add(m);
       }
     }
+    // (v115) pneus larges des vélos gravel, par-dessus le pneu de route : flancs beiges et bande de roulement à crampons
+    R.gravel = [];
+    for (const g of [R.av, R.ar]) {
+      const boite = new T.Box3();
+      for (const m of g.children) { if (m.userData.matiere !== "pneu" && m.userData.matiere !== "flanc") continue; m.geometry.computeBoundingBox(); boite.union(m.geometry.boundingBox); }
+      if (boite.isEmpty()) continue;
+      const rayon = boite.max.y;
+      if (!geosGravel.has(rayon)) {
+        const flanc = new T.TorusGeometry(rayon - 0.012, 0.0215, 10, 72), bande = new T.TorusGeometry(rayon - 0.001, 0.0145, 8, 144);
+        const p = bande.attributes.position, v = new T.Vector3();
+        for (let i = 0; i < p.count; i++) {           // crampons : la bande de roulement ressort par petits pavés
+          v.fromBufferAttribute(p, i);
+          const a = Math.atan2(v.y, v.x), k = Math.floor((a + Math.PI) / (2 * Math.PI) * 72), r = Math.hypot(v.x, v.y);
+          if (r > rayon - 0.001 && k % 2 === 0) { const f = (r + 0.0035) / r; p.setXY(i, v.x * f, v.y * f); }
+        }
+        bande.computeVertexNormals();
+        flanc.rotateY(Math.PI / 2); bande.rotateY(Math.PI / 2);
+        geosGravel.set(rayon, [flanc, bande]);
+      }
+      const [flanc, bande] = geosGravel.get(rayon);
+      for (const m of [new T.Mesh(flanc, verni({ color: new T.Color(0.36, 0.22, 0.1), roughness: 0.85, metalness: 0 })), new T.Mesh(bande, verni({ color: 0x17140f, roughness: 0.92, metalness: 0 }))]) {
+        m.userData.flancG = m.geometry === flanc;
+        m.visible = false; m.castShadow = true; g.add(m); R.gravel.push(m);
+      }
+    }
     R.av.visible = R.ar.visible = false; R.av.userData.detaille = R.ar.userData.detaille = true;
     return R;
+  }
+  // (v115) pneus larges montrés sur les vélos gravel, flancs de la couleur du vélo (beiges si rien n'est précisé)
+  function reglerPneus(R, def) {
+    const f = def.pneu || [0.36, 0.22, 0.1];
+    for (const m of R.gravel) { m.visible = !!def.gravel; if (m.userData.flancG) m.material.color.setRGB(f[0], f[1], f[2]); }
   }
   // montre le vélo détaillé vd avec les roues R (ou le vélo simple si vd est nul)
   function montrerVelo(vd, R) {
     for (const k in velosFaits) { const x = velosFaits[k]; if (x && x !== vd) for (const o of x.tous) o.visible = false; }
     for (const k in rouesFaites) { const x = rouesFaites[k]; if (x && x !== R) x.av.visible = x.ar.visible = false; }
-    if (vd && R) { R.av.visible = R.ar.visible = true; const f = vd.def.flanc || [0.06, 0.06, 0.06]; for (const m of R.flancs) m.color.setRGB(f[0], f[1], f[2]); }
+    if (vd && R) { R.av.visible = R.ar.visible = true; const f = vd.def.flanc || [0.06, 0.06, 0.06]; for (const m of R.flancs) m.color.setRGB(f[0], f[1], f[2]); reglerPneus(R, vd.def); }
     const v = corps.velo, simple = !vd;
     for (const o of v.segs) o.visible = simple;
     v.selle.visible = v.guidon.visible = simple;
@@ -4878,7 +5009,7 @@ function jeterCoureur(c) {
   const LT = [0, 0, 0], INTRO_DUR = 4.2;
   let introT = INTRO_DUR;
   /* ---------- Poussière soulevée par la roue arrière ---------- */
-  const N_POUSS = 56;
+  const N_POUSS = 170;
   const poussiere = [];
   let accPouss = 0, poussOn = true, poussIdx = 0;
   function texPuff() {
@@ -4897,37 +5028,66 @@ function jeterCoureur(c) {
       const s = new T.Sprite(new T.SpriteMaterial({ map: map, transparent: true, depthWrite: false, opacity: 0, color: 0xd2c6a6 }));
       s.visible = false;
       scene.add(s);
-      poussiere.push({ s: s, vie: 0, dur: 1, vx: 0, vy: 0, vz: 0, taille: 1 });
+      poussiere.push({ s: s, vie: 0, dur: 1, vx: 0, vy: 0, vz: 0, taille: 1, g: 0, grossit: 1.1, op: 0.34 });
     }
   }
-  function majPoussiere(dt, vit, effort, st, cx, cy, cz, cap0) {
-    const actif = poussOn && qDens > 0.5 && vit > 2.5;
-    if (actif) accPouss += (3 + 9 * Math.min(effort, 1.5) + 6 * st) * Math.min(1, vit / 8) * dt;
+  // (v115) ce que la roue soulève selon le terrain : part (particules par seconde, ×), taille, croissance, opacité, gravité, élan vers le haut, couleur
+  const GERBES = {
+    gravier: { part: 1.8, t: 0.2, gros: 1.3, op: 0.42, g: 0, haut: 0.3 }, cailloux: { part: 2.3, t: 0.2, gros: 1.4, op: 0.45, g: 0, haut: 0.35 },
+    sable: { part: 4, t: 0.24, gros: 1.7, op: 0.55, g: 0, haut: 0.45 }, boue: { part: 5, t: 0.085, gros: 0.03, op: 0.95, g: 7, haut: 1.5, coul: 0x3c2814 },
+    gue: { part: 9, t: 0.14, gros: 0.4, op: 0.85, g: 8, haut: 2.4, coul: 0xdceefa }
+  };
+  function majPoussiere(dt, vit, effort, st, cx, cy, cz, cap0, sol) {
+    const gerbe = GERBES[sol], actif = poussOn && vit > 2.5 && (qDens > 0.5 || sol === "gue");
+    if (actif) accPouss += (3 + 9 * Math.min(effort, 1.5) + 6 * st) * Math.min(1, vit / 8) * dt * (gerbe ? gerbe.part * Math.min(1.4, vit / 6) : 1);
     else accPouss = 0;
     const fx = Math.sin(cap0), fz = -Math.cos(cap0);          // direction d'avance
     while (accPouss >= 1) {
       accPouss -= 1;
       const p = poussiere[poussIdx]; poussIdx = (poussIdx + 1) % N_POUSS;
-      p.vie = 0; p.dur = 0.9 + hash(temps * 31.7 + poussIdx) * 0.9;
-      p.s.position.set(cx - fx * 0.55 + (hash(temps * 7.1 + poussIdx) - 0.5) * 0.3, cy + 0.08, cz - fz * 0.55 + (hash(temps * 3.3 + poussIdx) - 0.5) * 0.3);
-      p.vx = -fx * vit * 0.04 + (hash(temps * 5.9 + poussIdx) - 0.5) * 0.8;
-      p.vz = -fz * vit * 0.04 + (hash(temps * 9.7 + poussIdx) - 0.5) * 0.8;
-      p.vy = 0.25 + hash(temps * 2.9 + poussIdx) * 0.5;
-      p.taille = 0.18 + hash(temps * 13.1 + poussIdx) * 0.18;
-      p.s.material.color.set(th.poussiere);
+      const eau = sol === "gue", arriere = eau && poussIdx % 3 === 0 ? -0.5 : 0.55;      // au gué, la roue avant éclabousse aussi
+      p.vie = 0; p.dur = gerbe && gerbe.g ? 0.35 + hash(temps * 31.7 + poussIdx) * 0.4 : 0.9 + hash(temps * 31.7 + poussIdx) * 0.9;
+      p.s.position.set(cx - fx * arriere + (hash(temps * 7.1 + poussIdx) - 0.5) * 0.3, cy + 0.08, cz - fz * arriere + (hash(temps * 3.3 + poussIdx) - 0.5) * 0.3);
+      const ecarte = eau ? 2.6 : 0.8;
+      p.vx = -fx * vit * (gerbe && gerbe.g ? -0.55 : 0.04) + (hash(temps * 5.9 + poussIdx) - 0.5) * ecarte;
+      p.vz = -fz * vit * (gerbe && gerbe.g ? -0.55 : 0.04) + (hash(temps * 9.7 + poussIdx) - 0.5) * ecarte;
+      p.vy = (gerbe ? gerbe.haut : 0.25) * (0.6 + hash(temps * 2.9 + poussIdx));
+      p.taille = (gerbe ? gerbe.t : 0.18) * (0.7 + hash(temps * 13.1 + poussIdx));
+      p.g = gerbe ? gerbe.g : 0; p.grossit = gerbe ? gerbe.gros : 1.1; p.op = gerbe ? gerbe.op : 0.34;
+      p.s.material.color.set(gerbe && gerbe.coul !== undefined ? gerbe.coul : th.poussiere);
       p.s.visible = true;
     }
     for (const p of poussiere) {
       if (!p.s.visible) continue;
       p.vie += dt;
       if (p.vie >= p.dur) { p.s.visible = false; p.s.material.opacity = 0; continue; }
-      const k = p.vie / p.dur, fr = Math.exp(-dt * 1.6);
-      p.vx *= fr; p.vz *= fr; p.vy *= fr;
+      const k = p.vie / p.dur, fr = Math.exp(-dt * (p.g ? 0.4 : 1.6));
+      p.vx *= fr; p.vz *= fr; p.vy = p.vy * fr - p.g * dt;
       p.s.position.x += p.vx * dt; p.s.position.y += p.vy * dt; p.s.position.z += p.vz * dt;
-      const e = p.taille + k * 1.1;
+      const e = p.taille + k * p.grossit;
       p.s.scale.set(e, e, 1);
-      p.s.material.opacity = 0.34 * Math.pow(1 - k, 1.6) * Math.min(1, k * 8);
+      p.s.material.opacity = p.op * Math.pow(1 - k, p.g ? 0.6 : 1.6) * Math.min(1, k * 8);
     }
+  }
+  // (v115) boue : sur les jambes et le dos (dessinée par le shader du corps) et sur le vélo (peinture voilée de brun)
+  let boueVue = 0, boueVelo = null;
+  const TEINTE_BOUE = [0.42, 0.28, 0.15];
+  function salir(b) {
+    if (corps.modeleH && corps.modeleH.matCorps.userData.u.uBoue) corps.modeleH.matCorps.userData.u.uBoue.value = b;
+    if (b < 0.03) b = 0;                                     // propre : les couleurs d'origine sont laissées tranquilles
+    if (b === 0 ? boueVue === 0 : Math.abs(b - boueVue) < 0.03 && veloActif === boueVelo) return;
+    const teindre = (o) => o.traverse((x) => {
+      const mat = x.material;
+      if (!mat || !mat.color) return;
+      if (!mat.userData.propre) mat.userData.propre = mat.color.clone();
+      const c = mat.userData.propre, k = Math.min(0.75, b * 0.85);
+      mat.color.setRGB(c.r + (TEINTE_BOUE[0] - c.r) * k, c.g + (TEINTE_BOUE[1] - c.g) * k, c.b + (TEINTE_BOUE[2] - c.b) * k);
+      if (b === 0) delete mat.userData.propre;
+    });
+    if (boueVelo && boueVelo !== veloActif) for (const o of boueVelo.tous) teindre(o);
+    if (veloActif) for (const o of veloActif.tous) teindre(o);
+    teindre(roueAv); teindre(roueAr);
+    boueVue = b; boueVelo = veloActif;
   }
 
   /* ---------- Placement du décor autour de la distance courante ---------- */
@@ -4946,13 +5106,14 @@ function jeterCoureur(c) {
     const h = cap(dist), rel = relief(dist, u);
     let e = echelle > 0 && rel < th.limiteArbres && (!th.ligneArbres || alt3d(dist) + rel < th.ligneArbres) ? echelle : 0;
     if (e > 0 && horsZone(dist, u)) e = 0;
+    if (e > 0 && th.pays && !pays.arbreOk(dist, u)) e = 0;
     if (e > 0 && th.ardennes) { const ru = ruisseau(dist); if ((ru !== null && Math.abs(u - ru) < 3.5) || (ville(dist) > 0.25 && Math.abs(u) < 45)) e = 0; }   // ni dans le ruisseau, ni entre les maisons
     if (e > 0 && th.mer) {
       if (u < 0 && -u > rivage(dist) - 4) e = 0;
       else if (ville(dist) > 0.25 && Math.abs(u) > 9.5) e = 0;
       else if (th.kona && ville(dist) < 0.2 && alea > 0.3) e = 0;          // Kona : presque pas d'arbres dans les champs de lave, des palmiers dans les villages
     }
-    const peuplier = !th.conifere && !th.palmiers && grand < 0.12;
+    const peuplier = !th.pays && !th.conifere && !th.palmiers && grand < 0.12;
     const ex = e * (peuplier ? 0.62 : 0.9 + alea * 0.3), ey = e * (peuplier ? 1.8 : 0.85 + alea * 0.4);
     const X = _q[0] + Math.cos(h) * u, Y = alt3d(dist) + rel - 0.1, Z = _q[1] + Math.sin(h) * u;
     if (foretTheme) {                     // arbre Blender : enregistré, rangé ensuite par majForet (détail selon la distance)
@@ -4977,13 +5138,13 @@ function jeterCoureur(c) {
     matrice(ombres, n, X, Y + 0.12, Z, alea * 6.283, ro, 1, ro);
     // en haute montagne, les sapins sont saupoudrés de neige
     const A = alt3d(dist) + rel;
-    if (th.conifere && A > 1650) tmpC.lerp(BLANC_NEIGE, Math.min(0.55, (A - 1650) / 600));
+    if (th.conifere && !th.pays && A > 1650) tmpC.lerp(BLANC_NEIGE, Math.min(0.55, (A - 1650) / 600));
     if (foretTheme) foretTheme.recs[n].c.copy(tmpC);
     else feuillage.setColorAt(n, tmpC);
   }
 
   // densité des arbres : celle du thème, ou (Ardennes) forte en forêt et faible dans les clairières
-  const densiteArbres = (d) => th.ardennes ? 0.22 + 1.3 * foretA(d) : th.toscane && ville(d) > 0.25 ? 0 : th.densite;
+  const densiteArbres = (d) => th.pays ? pays.densite(d) : th.ardennes ? 0.22 + 1.3 * foretA(d) : th.toscane && ville(d) > 0.25 ? 0 : th.densite;
   function placerArbres(d) {
     let n = 0;
     const k0 = Math.floor((d - 70) / 8);
@@ -5029,7 +5190,7 @@ function jeterCoureur(c) {
       const dist = k * 11 + h2 * 8, u = (s ? 1 : -1) * (6.6 + h1 * 6.5);
       posChemin(dist, _q);
       const h = cap(dist), rel = relief(dist, u);
-      const present = hash(k * 6.1 + s * 29) < 0.75 * th.densite * qDens && rel < th.limiteArbres && !(th.mer && ville(dist) > 0.25) && !(th.mer && u < 0 && -u > rivage(dist) - 3) && !horsZone(dist, u);
+      const present = hash(k * 6.1 + s * 29) < 0.75 * th.densite * qDens && rel < th.limiteArbres && !(th.mer && ville(dist) > 0.25) && !(th.mer && u < 0 && -u > rivage(dist) - 3) && !horsZone(dist, u) && !(th.pays && !pays.arbreOk(dist, u));
       const e = present ? 0.7 + h3 * 0.8 : 0;
       matrice(buissons, n, _q[0] + Math.cos(h) * u, alt3d(dist) + rel - 0.1, _q[1] + Math.sin(h) * u, h3 * 6.283, e, e, e);
       tmpC.copy(th.arbres[Math.floor(h1 * th.arbres.length) % th.arbres.length]).lerp(th.c.clair, 0.25);
@@ -5048,7 +5209,7 @@ function jeterCoureur(c) {
       const dist = k * 28 + h2 * 20, u = (s ? 1 : -1) * (7 + h1 * h1 * 45);
       posChemin(dist, _q);
       const h = cap(dist), rel = relief(dist, u);
-      const present = hash(k * 7.7 + s * 41) < th.rochers * (0.5 + qDens * 0.5) && !horsZone(dist, u);
+      const present = hash(k * 7.7 + s * 41) < th.rochers * (0.5 + qDens * 0.5) && !horsZone(dist, u) && !(th.pays && !pays.arbreOk(dist, u));
       const e = present ? (0.6 + h3 * 1.6) * (th.conifere ? 1.8 : th.desert ? 1.5 : 1) : 0;
       matrice(rochers, n, _q[0] + Math.cos(h) * u, alt3d(dist) + rel + e * 0.1, _q[1] + Math.sin(h) * u, h2 * 6.283, e, e, e);
       tmpC.copy(th.c.roche).offsetHSL(0, 0, (h3 - 0.5) * 0.14);
@@ -5065,7 +5226,7 @@ function jeterCoureur(c) {
       const dist = k * 150 + h1 * 70, u = (h2 > 0.5 ? 1 : -1) * (22 + h3 * 45);
       posChemin(dist, _q);
       const h = cap(dist), rel = relief(dist, u);
-      const e = rel < 40 && hash(k * 7.7 + 4) > 0.3 && !horsZone(dist, u) && !(th.desert && oasis(dist, u) > 0.1) && !(th.ardennes && (foretA(dist) > 0.35 || ville(dist) > 0.2)) ? 0.75 + h1 * 0.35 : 0;
+      const e = !th.pays && rel < 40 && hash(k * 7.7 + 4) > 0.3 && !horsZone(dist, u) && !(th.desert && oasis(dist, u) > 0.1) && !(th.ardennes && (foretA(dist) > 0.35 || ville(dist) > 0.2)) ? 0.75 + h1 * 0.35 : 0;
       matrice(murs, q, _q[0] + Math.cos(h) * u, alt3d(dist) + rel - 0.15, _q[1] + Math.sin(h) * u, -h + (h3 - 0.5) * 0.6, e, e, e);
       toits.setMatrixAt(q, dummy.matrix);
     }
@@ -5110,12 +5271,20 @@ function jeterCoureur(c) {
   // En roulant, les quatre étapes sont faites sur quatre images de suite pour ne jamais dépasser 1/60 s.
   function reconstruire(base, dCentre, etape) {
     // secteurs de chemin blanc de la route (aucun dans les mondes réels)
-    { const z = (!GEO && route.secteurs) || []; rubU.uNS.value = Math.min(6, z.length); rubU.uLoop.value = route.boucle ? (LB || route.longueur) : 0; if (rubU.uSect) for (let i = 0; i < 6; i++) rubU.uSect.value[i].set(z[i] ? z[i][0] : -1, z[i] ? z[i][1] : -1, z[i] && z[i][3] === "pave" ? 1 : 0); }
+    { const z = (!GEO && route.secteurs) || []; rubU.uNS.value = Math.min(N_SECT, z.length); rubU.uLoop.value = route.boucle ? (LB || route.longueur) : 0;
+      rubU.uBase.value = !GEO && route.gravel ? 1 : 0;
+      if (rubU.uSect) {
+        for (let i = 0; i < N_SECT; i++) rubU.uSect.value[i].set(z[i] ? z[i][0] : -1, z[i] ? z[i][1] : -1, z[i] ? (Gravel.SURFACES[z[i][3] || "gravier"] || Gravel.SURFACES.gravier).code : 0);
+        const t = (rubU.uBase.value && PISTES[themeNom]) || PISTES.defaut;
+        rubU.uTeinte.value.setRGB(t[0], t[1], t[2]); rubU.uBordure.value.setRGB(t[3], t[4], t[5]);
+      } }
     if (GEO) { if (!etape || etape === 1) { zone.actif = false; reconstruireRuban(base); placerDecorThemes(dCentre); } return; }
     const pT = terrain.geometry.attributes.position, cT = terrain.geometry.attributes.color, uT = terrain.geometry.attributes.uv, sT = terrain.geometry.attributes.aSol;
-    const pR = ruban.geometry.attributes.position, uvR = ruban.geometry.attributes.uv, rA = terrain.geometry.attributes.aRue;
+    const pR = ruban.geometry.attributes.position, uvR = ruban.geometry.attributes.uv, rA = terrain.geometry.attributes.aRue, eA = terrain.geometry.attributes.aEau;
     const rueOff = Math.floor(dCentre / 2040) * 2040;   // décalage multiple des motifs du sol de la ville (0,2 ; 0,8 ; 17 ; 24 m…) : pas de saut quand il change
     solU.uMer.value = th.mer ? 1 : 0; solU.uRuis.value = th.ardennes ? 1 : 0;
+    const lacs = !!th.eau;
+    solU.uLac.value = lacs ? (themeNom === "fjord" ? 2 : 1) : 0; solU.uChamps.value = th.champs || 0;
     const large = !!route.virages;                 // vrais virages : fenêtre élargie et coupes limitées (voir preparerZone)
     if (!etape || etape === 1) { if (large) preparerZone(base); else zone.actif = false; }
     if (etape === 1) return;
@@ -5142,6 +5311,10 @@ function jeterCoureur(c) {
         sT.array[idx] = 1 + a;
         rA.array[idx * 2] = th.mer ? -u - rivage(dist) : th.ardennes ? (ru === null ? 40 : u - ru) : dist - rueOff;   // (v109) mètres au-delà du rivage, ou à côté du ruisseau
         rA.array[idx * 2 + 1] = u;
+        if (lacs) {                                     // (v114) place de l'eau et hauteur du sol au-dessus d'elle
+          const q = pays.eau(dist, u < 0 ? -1 : 1);
+          eA.array[o] = a - q.c; eA.array[o + 1] = q.w; eA.array[o + 2] = q.niveau === null ? -1 : y0 + rel - aff - q.niveau;
+        }
         couleurTerrain(dist, u, rel, tmpC);
         cT.array[o] = tmpC.r; cT.array[o + 1] = tmpC.g; cT.array[o + 2] = tmpC.b;
       }
@@ -5153,7 +5326,7 @@ function jeterCoureur(c) {
     }
     terrain.geometry.setDrawRange(0, (nS - 1) * (NC - 1) * 6);
     ruban.geometry.setDrawRange(0, (nS - 1) * 6);
-    pT.needsUpdate = true; cT.needsUpdate = true; uT.needsUpdate = true; sT.needsUpdate = true; rA.needsUpdate = true; pR.needsUpdate = true; uvR.needsUpdate = true;
+    pT.needsUpdate = true; cT.needsUpdate = true; uT.needsUpdate = true; sT.needsUpdate = true; rA.needsUpdate = true; eA.needsUpdate = true; pR.needsUpdate = true; uvR.needsUpdate = true;
     normalesTerrain(nS, Math.max(0, i0 - 1), i1);
     ruban.geometry.computeVertexNormals();
     }
@@ -5254,7 +5427,11 @@ function jeterCoureur(c) {
     solU.uSec.value = th.desert || th.kona || th.villeN ? 0 : saison === "hiver" ? 0.2 : th.toscane ? 0.4 : 1;
     solU.uVille.value = th.villeN && !GEO ? 1 : 0;
     solU.uTerreK.value = th.villeN ? 0 : saison === "hiver" ? 0.25 : th.desert ? 0.6 : 1;
-    const styleFond = th.conifere ? "montagne" : th.desert ? "desert" : th.lanza ? "volcanR" : th.kona ? "volcan" : "";
+    if (th.pays) {
+      solU.uTerre.value.setHex(th.solTerre); solU.uSec.value = saison === "hiver" ? 0.2 : th.solSec;
+      if (th.eau) { solU.uEauF.value.setHex(th.eau.fond); solU.uEauB.value.setHex(th.eau.bord); solU.uEauT.value.setHex(th.eau.berge); }
+    }
+    const styleFond = th.pays ? (th.fond === "puys" && saison === "hiver" ? "puysH" : th.fond || "") : th.conifere ? "montagne" : th.desert ? "desert" : th.lanza ? "volcanR" : th.kona ? "volcan" : "";
     if (styleFond !== fondStyle) construireFond(styleFond);
     if (fond) fond.visible = !!styleFond && !GEO;
     for (const o of [villesM, toitsV]) if (o) o.visible = (!!th.mer || !!th.villeN) && !GEO;
@@ -6273,11 +6450,11 @@ function jeterCoureur(c) {
         } });
       // ----- campagne : murets de pierres sèches, clôtures des prés, bottes de foin -----
       const muretIci = (d, s) => Math.sin(d * 0.0042 + s * 1.7) + 0.5 * Math.sin(d * 0.013 + s) > 0.55;
-      familles.push({ theme: "campagne", pas: 4, n: 110, cotes: 2, geo: () => geoDecor("muret"),
+      familles.push({ theme: "campagne", local: true, pas: 4, n: 110, cotes: 2, geo: () => geoDecor("muret"),
         regle: (k, s) => { const d = k * 4 + 2; return muretIci(d, s) && Math.abs(courbure(d)) < 0.06 ? { d, u: s * 6.4, dy: -0.06 } : null; } });
-      familles.push({ theme: "campagne", pas: 6, n: 75, cotes: 2, geo: () => geoDecor("cloture"),
+      familles.push({ theme: "campagne", local: true, pas: 6, n: 75, cotes: 2, geo: () => geoDecor("cloture"),
         regle: (k, s) => { const d = k * 6 + 3; return !muretIci(d, s) && Math.sin(d * 0.0031 + s * 2.3 + 1) > 0.35 && Math.abs(courbure(d)) < 0.05 ? { d, u: s * 9.5 } : null; } });
-      familles.push({ theme: "campagne", saisons: ["ete", "automne"], pas: 7, n: 70, geo: () => geoDecor("botte_foin"),
+      familles.push({ theme: "campagne", local: true, saisons: ["ete", "automne"], pas: 7, n: 70, geo: () => geoDecor("botte_foin"),
         regle: (k) => {
           if (H(k, 110) > 0.4 || Math.sin(k * 0.047 + 0.5) < 0.35) return null;
           const d = k * 7 + H(k, 111) * 5, s = Math.sin(k * 0.011) > 0 ? 1 : -1, u = s * (22 + H(k, 112) * 55);
@@ -6506,12 +6683,15 @@ function jeterCoureur(c) {
   }
   function creerDecorThemes() {
     definirFamilles();
+    pays.familles(familles);
+    creerCascades();
     for (const f of familles) {
       const nb = f.n * (f.cotes || 1);
       // brille : objet lumineux (ampoules, néons) ; halo : lumière posée sur le sol, ajoutée à ce qui est dessous
       const matF = f.halo ? new T.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, transparent: true, blending: T.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })
         : f.brille ? new T.MeshBasicMaterial({ color: 0xffffff, vertexColors: true }) : new T.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
       if (f.bati) Effets3D.vitres(Effets3D.matiere(matF, "bati"));
+      if (f.tourne) tournant(matF, f.tourne);
       f.mesh = f.veg ? instVegetation(f.geo(), nb, false) : new T.InstancedMesh(f.geo(), matF, nb);
       if (f.halo || f.brille) f.ombre = false;
       f.mesh.frustumCulled = false; f.mesh.castShadow = f.ombre !== false; f.mesh.receiveShadow = !f.halo; f.mesh.visible = false;
@@ -6542,25 +6722,109 @@ function jeterCoureur(c) {
     x.font = "bold 76px sans-serif"; x.fillText(String(n), 128, 106);
     p.tex.needsUpdate = true; p.n = n;
   }
+  // (v114) ailes des moulins : elles tournent dans la carte graphique, autour de leur moyeu (hauteur y)
+  function tournant(mat, y) {
+    mat.onBeforeCompile = (s) => {
+      s.uniforms.uAirT = Effets3D.air.uAirT;
+      s.vertexShader = "uniform float uAirT;\n" + s.vertexShader.replace("#include <begin_vertex>", [
+        "#include <begin_vertex>",
+        "  { float a = uAirT * 0.7 + instanceMatrix[3][0] * 0.13, c = cos(a), sn = sin(a);",
+        "    vec2 q = transformed.yz - vec2(" + y.toFixed(3) + ", 0.0);",
+        "    transformed.yz = vec2(c * q.x - sn * q.y, sn * q.x + c * q.y) + vec2(" + y.toFixed(3) + ", 0.0); }"].join("\n"));
+    };
+    mat.customProgramCacheKey = () => "tourne" + y;
+  }
+  // (v114) cascades du fjord : trois rubans d'eau blanche qui suivent la paroi à droite de la route
+  const cascades = [], COLS_CASCADE = [20, 22, 38, 62, 100, 160, 200];
+  function creerCascades() {
+    const mat = new T.MeshBasicMaterial({ color: 0xeef6fb, transparent: true, depthWrite: false, side: T.DoubleSide });
+    mat.onBeforeCompile = (s) => {
+      s.uniforms.uAirT = Effets3D.air.uAirT;
+      s.vertexShader = "attribute vec2 aFil;\nvarying vec2 vFil;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n  vFil = aFil;");
+      s.fragmentShader = "uniform float uAirT;\nvarying vec2 vFil;\n" + s.fragmentShader.replace("#include <output_fragment>", [
+        "#include <output_fragment>",
+        "  float f = fract(vFil.y * 0.11 + uAirT * 1.1 + sin(vFil.x * 17.0) * 0.4), g = fract(vFil.y * 0.27 + uAirT * 1.9 + sin(vFil.x * 31.0));",
+        "  float bord = smoothstep(0.0, 0.35, vFil.x) * (1.0 - smoothstep(0.65, 1.0, vFil.x));",
+        "  gl_FragColor.a = bord * (0.55 + 0.3 * smoothstep(0.2, 0.8, f) + 0.2 * smoothstep(0.5, 0.9, g));"].join("\n"));
+    };
+    for (let i = 0; i < 3; i++) {
+      const g = new T.BufferGeometry(), n = COLS_CASCADE.length, idx = [];
+      g.setAttribute("position", new T.BufferAttribute(new Float32Array(n * 9), 3));
+      g.setAttribute("aFil", new T.BufferAttribute(new Float32Array(n * 6), 2));
+      for (let j = 0; j < n - 1; j++) for (let c = 0; c < 2; c++) { const a = j * 3 + c; idx.push(a, a + 1, a + 3, a + 1, a + 4, a + 3); }
+      g.setIndex(idx);
+      const m = new T.Mesh(g, mat);
+      m.frustumCulled = false; m.visible = false; scene.add(m);
+      cascades.push({ m, k: null });
+    }
+  }
+  function placerCascades(d) {
+    let i = 0;
+    if (themeNom === "fjord" && !GEO) for (let k = Math.floor((d - 120) / 430); k < Math.floor((d - 120) / 430) + 4 && i < cascades.length; k++) {
+      const dc = k * 430 + 60 + hash(k * 7.3) * 250;
+      if (dc < 0 || hash(k * 3.9 + 1) > 0.75 || ville(dc) > 0.1) continue;
+      const q = cascades[i++], p = q.m.geometry.attributes.position, f = q.m.geometry.attributes.aFil;
+      let long = 0, ym = null;
+      COLS_CASCADE.forEach((u, j) => {
+        const dd = dc + 5 * Math.sin(j * 2.1 + k), larg = 1.5 + j * 0.15 + 1.5 * hash(k * 2.2);
+        for (let c = 0; c < 3; c++) {
+          const x = dd + (c - 1) * larg;
+          posChemin(x, _q);
+          const h = cap(x), y = alt3d(x) + relief(x, u) + (c === 1 ? 1.1 : 0.7);
+          p.setXYZ(j * 3 + c, _q[0] + Math.cos(h) * u, y, _q[1] + Math.sin(h) * u);
+          if (c === 1) { if (ym !== null) long += Math.hypot(y - ym, 20); ym = y; }
+          f.setXY(j * 3 + c, c / 2, long);
+        }
+      });
+      p.needsUpdate = true; f.needsUpdate = true; q.m.visible = !horsZone(dc, 62);
+    }
+    for (; i < cascades.length; i++) cascades[i].m.visible = false;
+  }
+  /* (v114) un grand décor lointain (volcan) ne doit recouvrir aucun passage de la route : contrôle sur tout le parcours, gardé en mémoire */
+  const degages = new Map();
+  let degagesRoute = null, tracePoints = null;
+  function degage(o, rayon) {
+    if (degagesRoute !== route) {
+      degagesRoute = route; degages.clear(); tracePoints = [];
+      const L = route.longueur;
+      for (let d = 0; d < L; d += 40) { posChemin(d, _p); tracePoints.push(_p[0], _p[1]); }
+    }
+    const cle = o.d.toFixed(1) + " " + o.u.toFixed(1);
+    let ok = degages.get(cle);
+    if (ok === undefined) {
+      posChemin(o.d, _p);
+      const h = cap(o.d), x = _p[0] + Math.cos(h) * o.u, z = _p[1] + Math.sin(h) * o.u, r2 = rayon * rayon;
+      ok = true;
+      for (let i = 0; i < tracePoints.length; i += 2) if ((tracePoints[i] - x) ** 2 + (tracePoints[i + 1] - z) ** 2 < r2) { ok = false; break; }
+      degages.set(cle, ok);
+    }
+    return ok;
+  }
   function placerDecorThemes(d) {
     const themeVille = themeNom === "villej" ? "ville" : themeNom;   // (v85) la ville de jour garde les familles de la ville
+    const herite = (th.pays && !GEO && th.herite) || [];            // (v114) herbes, fleurs, vaches… empruntées à un autre décor
+    placerCascades(d);
     for (const f of familles) {
       const actif = f.tri ? !GEO && !!(route && route.triathlon) : f.route ? !GEO && !!(route && route[f.route])   // (v69 suite) famille liée à la route (brebis), quel que soit le décor
-        : (GEO ? !!f.partout : true) && (f.themes ? f.themes.includes(themeVille) : themeVille === f.theme) && (!f.saisons || f.saisons.includes(saison)) && !(f.halo && !th.nuit);
+        : (GEO ? !!f.partout : true) && (f.themes ? f.themes.includes(themeVille) || (!f.local && herite.some((t) => f.themes.includes(t))) : themeVille === f.theme || (!f.local && herite.includes(f.theme))) && (!f.saisons || f.saisons.includes(saison)) && !(f.halo && !th.nuit);
       if (f.mesh.visible !== actif) f.mesh.visible = actif;
       if (!actif) continue;
       const k0 = Math.floor((d - 80) / f.pas), cotes = f.cotes || 1;
       for (let q = 0; q < f.n * cotes; q++) {
         const k = k0 + Math.floor(q / cotes), s = cotes === 2 ? (q % 2 ? 1 : -1) : 1;
         const o = f.regle(k, s);
-        if (!o || o.d < 0 || horsZone(o.d, o.u)) { matrice(f.mesh, q, 0, -9999, 0, 0, 0, 0, 0); continue; }
+        if (!o || o.d < 0 || (f.lointain ? !degage(o, f.lointain * (o.e || 1)) : horsZone(o.d, o.u))) { matrice(f.mesh, q, 0, -9999, 0, 0, 0, 0, 0); continue; }
         posChemin(o.d, _q);
         const h = cap(o.d), e = o.e || 1, X = _q[0] + Math.cos(h) * o.u, Z = _q[1] + Math.sin(h) * o.u;
         let Y;
         if (GEO) {                          // monde réel : hauteur du sol peint, rien sur les routes, l’eau et les bâtiments
           if (!solReel || solReel.bloque(X, Z)) { matrice(f.mesh, q, 0, -9999, 0, 0, 0, 0, 0); continue; }
           Y = solReel.h(X, Z) + (o.dy || 0);
-        } else Y = alt3d(o.d) + relief(o.d, o.u) + (o.dy || 0);
+        } else {
+          // (v114) rien dans l'eau ni dans les champs cultivés des pays, sauf ce qui y a sa place
+          if (th.pays && !f.dansEau && !f.local && (pays.dansEau(o.d, o.u, 0.3) || (th.champs && Math.abs(o.u) > 7.3 && !pays.arbreOk(o.d, o.u)))) { matrice(f.mesh, q, 0, -9999, 0, 0, 0, 0, 0); continue; }
+          Y = alt3d(o.d) + (f.lointain ? reliefBrut(o.d, o.u) : relief(o.d, o.u)) + (o.dy || 0);
+        }
         const ee = e * (f.ech || 1);
         matrice(f.mesh, q, X, Y, Z, -h + (o.rot || 0), ee * (o.ex || 1), ee * (o.ey || 1), ee * (o.ez || 1));
         f.mesh.setColorAt(q, tmpC.set(f.blanc ? 0xffffff : o.col !== undefined ? o.col : f.coulTheme && f.coulTheme[themeNom] !== undefined ? f.coulTheme[themeNom] : f.col !== undefined ? f.col : 0xffffff));
@@ -6589,8 +6853,12 @@ function jeterCoureur(c) {
   let tH0 = null;   // texture d'herbe du sol (gardée : la ville de nuit retire la texture du sol)
   let matTerPlaine = null, matTerMontagne = null, fond = null, fondMat = null, fondStyle = "__";
   // détails du sol (creerTerrain) : couleur de la terre nue, part de terre (moins sous la neige), herbe sèche (pas dans le sable ni la lave), bord de l'asphalte
-  const rubU = { uSect: null, uNS: { value: 0 }, uLoop: { value: 0 }, uUse: { value: 1 }, uBrill: { value: 0.5 }, uHumide: { value: 0 }, uGoutte: { value: 0 } };   // uUse : usure de la route (1 campagne, 0 = route de ville avec trottoirs)   // secteurs de chemin blanc dessinés sur la route (Toscane)
-  const solU = { uMer: { value: 0 }, uRuis: { value: 0 }, uTerre: { value: null }, uTerreK: { value: 1 }, uSec: { value: 1 }, uDemi: { value: DEMI }, uVille: { value: 0 } };
+  // (v115) 24 secteurs au plus sur la route ; couleur de la piste puis de ses bords herbeux pour chaque parcours gravel
+  const N_SECT = 24;
+  const PISTES = { defaut: [0.70, 0.65, 0.55, 0.42, 0.40, 0.22], landes: [0.50, 0.39, 0.23, 0.30, 0.34, 0.13], causses: [0.60, 0.56, 0.47, 0.42, 0.39, 0.21],
+    kansas: [0.45, 0.38, 0.28, 0.47, 0.39, 0.15], gerone: [0.52, 0.31, 0.17, 0.26, 0.34, 0.13], islande: [0.17, 0.15, 0.14, 0.12, 0.14, 0.06], assietta: [0.42, 0.37, 0.30, 0.33, 0.33, 0.17] };
+  const rubU = { uSect: null, uBase: { value: 0 }, uNS: { value: 0 }, uLoop: { value: 0 }, uUse: { value: 1 }, uBrill: { value: 0.5 }, uHumide: { value: 0 }, uGoutte: { value: 0 } };   // uUse : usure de la route (1 campagne, 0 = route de ville avec trottoirs)   // secteurs de chemin blanc dessinés sur la route (Toscane)
+  const solU = { uLac: { value: 0 }, uChamps: { value: 0 }, uEauF: { value: null }, uEauB: { value: null }, uEauT: { value: null }, uMer: { value: 0 }, uRuis: { value: 0 }, uTerre: { value: null }, uTerreK: { value: 1 }, uSec: { value: 1 }, uDemi: { value: DEMI }, uVille: { value: 0 } };
   // (v69) sol de la ville de nuit (critérium), dessiné pixel par pixel d'après vRue = (distance le long de la route, écart signé à l'axe) :
   // trottoir de dalles jusqu'aux façades, pavés entre les immeubles, rue de derrière (asphalte, trottoirs, axe en pointillés), puis quartiers
   // au loin en damier de 128 m (rues, places dallées, parcs, cours) ; lumière des vitrines et des lampadaires ajoutée au sol (totalEmissiveRadiance).
@@ -6742,13 +7010,14 @@ function jeterCoureur(c) {
     fondStyle = style;
     for (const m of fond.children.slice()) { fond.remove(m); if (m.geometry && m.geometry.dispose) m.geometry.dispose(); }
     if (!style) return;
-    const volcan = style === "volcan" || style === "volcanR", N = volcan ? 6 : 18, mesa = style === "desert";
+    const volcan = style === "volcan" || style === "volcanR", P = Pays3D.FONDS[style], N = volcan ? 6 : P ? 22 : 18, mesa = style === "desert";
     for (let i = 0; i < N; i++) {
       const a = (i / N) * 6.2832 + hash(i * 3.3) * 0.25, r = volcan ? 690 + hash(i * 5.1) * 80 : 470 + hash(i * 5.1) * 160;
       // volcans boucliers : très larges et peu pentus (comme le Mauna Kea et le Hualalai)
       const m = new T.Mesh(volcan ? montagneFacettes(i, 460 + hash(i * 2.9) * 160, 150 + hash(i * 7.7) * 80, style)
+        : P ? Pays3D.montagne(T, hash, i, style, th.horizon)
         : montagneFacettes(i, (mesa ? 110 : 170) + hash(i * 2.9) * 120, (mesa ? 90 : 150) + hash(i * 7.7) * (mesa ? 120 : 190), style), fondMat);
-      m.position.set(Math.cos(a) * r * PORTEE, -110 * PORTEE, Math.sin(a) * r * PORTEE);   // (v69) montagnes du fond repoussées avec la vue
+      m.position.set(Math.cos(a) * r * PORTEE, (P ? -55 : -110) * PORTEE, Math.sin(a) * r * PORTEE);   // (v69) montagnes du fond repoussées avec la vue
       m.scale.setScalar(PORTEE);
       m.rotation.y = hash(i) * 6.28;
       m.frustumCulled = false;
@@ -7117,7 +7386,7 @@ function jeterCoureur(c) {
     const nuit = !!th.nuit, clair = Math.max(0, 1 - meteoVal.couv * 1.4), bas = Math.max(0, Math.min(1, (0.55 - SUN.y) / 0.3));
     let brume = nuit ? 0.05 : momentNom === "matin" ? 0.5 : momentNom === "soir" ? 0.2 : 0.08;
     if (th.desert || th.kona || themeNom === "villej" || themeNom === "ville") brume *= 0.3;
-    else if (themeNom === "ardennes" || themeNom === "montagne") brume *= 1.2;
+    else if (themeNom === "ardennes" || themeNom === "montagne" || themeNom === "auvergne" || themeNom === "fjord") brume *= 1.2;
     brume += 0.2 * meteoVal.pluie + 0.2 * meteoVal.brume;
     // à partir de 30 km/h, au maximum à 60 km/h
     flouVit += (Math.max(0, Math.min(1, (vit - 8.3) / 8.4)) - flouVit) * (1 - Math.exp(-dt * 2));
@@ -7131,7 +7400,7 @@ function jeterCoureur(c) {
   }
   // (v107) herbe dense des bas-côtés (js/effets3d.js), au niveau de performance le plus haut seulement
   let herbeDense = null, herbeGen = 0, herbeVu = null;
-  const THEMES_HERBE = ["campagne", "montagne", "mer", "ardennes", "toscane"];
+  const THEMES_HERBE = ["campagne", "montagne", "mer", "ardennes", "toscane", "camargue", "hollande", "provence", "auvergne", "fjord", "dolomites", "landes", "causses", "kansas", "gerone", "assietta"];
   const _hc = { x: 0, y: 0, z: 0, rot: 0, e: 1, eh: 1, col: null }, _hp = [0, 0];
   function placeHerbe(d, cote, j) {
     if (d < 0) return null;
@@ -7148,6 +7417,7 @@ function jeterCoureur(c) {
       _hc.y = solReel.h(_hc.x, _hc.z);
     } else {
       if (themeNom === "montagne" && alt3d(dd) > 1950) return null;
+      if (th.pays && (ville(dd) > 0.3 || (th.eau && pays.dansEau(dd, u, 0.5)))) return null;
       if (themeNom === "mer" && (ville(dd) > 0.4 || (u < 0 && -u > rivage(dd) - 22))) return null;
       if ((themeNom === "ardennes" || themeNom === "toscane") && route.villes && route.villes.some((v) => dd > v[0] - 20 && dd < v[1] + 20)) return null;
       const rel = relief(dd, u);
@@ -7258,8 +7528,8 @@ function jeterCoureur(c) {
     const cibleEcart = vit > 0.5 ? Math.min(3.5, Math.max(-2.4, (ratio - 0.65) * 4.5)) : -0.8;
     ecart += (cibleEcart - ecart) * (1 - Math.exp(-dt * 0.9));
 
-    // cycliste : légèrement à droite de l'axe de la route
-    const u = 0.9;
+    // cycliste : légèrement à droite de l'axe de la route ; (v115) gravel : il se déplace quand on change de trace, la caméra suit à moitié
+    const lat = Gravel.lat(dt), u = 0.9 + lat, uc = 0.9 + lat * 0.45;
     const da = d + ecart;
     posChemin(da, _p);
     const h = cap(da), y = alt3d(da) + rampeH(da);                         // (v86) sur la rampe de départ du contre-la-montre, le cycliste est en hauteur
@@ -7288,7 +7558,8 @@ function jeterCoureur(c) {
     const aCote = e.peloton && e.peloton.find((q) => q && !q.fantome && Math.abs(q.d - e.distance) < 3);
     suivreVie(monAllure, ratio, e.coeur || 0, vit, stand, monVirage, aCote ? Math.sign(aCote.voie - u) : 0, dtA);
     animerCycliste(stand, effort, temps, monVirage, mesMains, monAllure);
-    majPoussiere(dt, vit, effort, stand, cycliste.position.x, cycliste.position.y, cycliste.position.z, h);
+    majPoussiere(dt, vit, effort, stand, cycliste.position.x, cycliste.position.y, cycliste.position.z, h, GEO ? "bitume" : revetementA(d));
+    salir(Gravel.boue());
 
     // caméra derrière et au-dessus, qui suit la route
     const V = vue === "tv" ? vueTele(dt, d) : VUES[vue] || VUES.arriere;
@@ -7305,10 +7576,11 @@ function jeterCoureur(c) {
     }
     const fovV = V.fov || 58;
     if (camera.fov !== fovV) { camera.fov = fovV; camera.updateProjectionMatrix(); }
-    camera.position.set(_p[0] + Math.cos(hc) * (u + V.side), alt3d(dc) + rampeH(dc) + V.up + secY, _p[1] + Math.sin(hc) * (u + V.side));
+    const ucam = V.torse ? u : uc;                                      // vue guidon : la caméra reste sur le vélo
+    camera.position.set(_p[0] + Math.cos(hc) * (ucam + V.side), alt3d(dc) + rampeH(dc) + V.up + secY, _p[1] + Math.sin(hc) * (ucam + V.side));
     const dl = ref + V.look, hl = cap(dl);
     posChemin(dl, _q);
-    LT[0] = _q[0] + Math.cos(hl) * u; LT[1] = alt3d(dl) + rampeH(dl) + V.lookUp + secR * 40; LT[2] = _q[1] + Math.sin(hl) * u;
+    LT[0] = _q[0] + Math.cos(hl) * ucam; LT[1] = alt3d(dl) + rampeH(dl) + V.lookUp + secR * 40; LT[2] = _q[1] + Math.sin(hl) * ucam;
     if (V.tv) { LT[0] = cycliste.position.x; LT[1] = cycliste.position.y + V.lookUp; LT[2] = cycliste.position.z; }   // télévision : toujours cadré sur toi
 
     if (corps.modeleH) {                 // vue action cam : la tête du nouveau corps (et ses yeux) disparaît, la caméra est à la place des yeux

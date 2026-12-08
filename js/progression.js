@@ -167,8 +167,9 @@ const Progression = (function () {
       if (route.grandeMontee && segs.length) segs.reduce((x, y) => (y.g > x.g ? y : x)).nom = route.grandeMontee;
     }
     // secteurs de chemin blanc (Toscane) : ils remplacent les montées trouvées au même endroit (une seule banderole)
-    if (route.secteurs) for (const c of route.secteurs) for (let i = segs.length - 1; i >= 0; i--) if (segs[i].s < c[1] + 100 && segs[i].e > c[0] - 100) segs.splice(i, 1);
-    if (route.secteurs) for (const c of route.secteurs) segs.push({ type: "secteur", s: c[0], e: c[1], nom: "Secteur " + de(c[2]) });
+    const secteurs = (route.secteurs || []).filter((c) => c[2] && c[3] !== "bitume" && c[3] !== "gue");   // (v115) gravel : ni les villages goudronnés ni les gués
+    for (const c of secteurs) for (let i = segs.length - 1; i >= 0; i--) if (segs[i].s < c[1] + 100 && segs[i].e > c[0] - 100) segs.splice(i, 1);
+    for (const c of secteurs) segs.push({ type: "secteur", s: c[0], e: c[1], nom: "Secteur " + de(c[2]) });
     // sprints de 400 m sur le plat : celui de la ligne d'arrivée, puis un tous les ~15 km (3 au plus)
     const LS = 400;
     const plat = (a, b) => { if (a < bord || b > L - bord) return 99; let m = 0; for (let d = a; d < b; d += 25) m = Math.max(m, Math.abs(penteA(d))); return m; };

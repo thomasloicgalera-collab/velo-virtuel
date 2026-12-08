@@ -164,7 +164,11 @@ const PERF_VELOS = {
   // (v101) quatre vélos de route de plus (certains se débloquent avec les niveaux : js/deblocage.js)
   addict: { masse: 5.3, aero: 0.004 }, c68: { masse: 5.75, aero: 0.008 }, noah: { masse: 6.05, aero: 0.028 }, bmc: { masse: 5.75, aero: 0.027 },
   // contre-la-montre : le gain d'air comprend la position allongée sur les prolongateurs (≈ 20 % de traînée en moins), mais le vélo est plus lourd
-  plasma: { masse: 7.6, aero: 0.20, clm: true }, speed: { masse: 7.5, aero: 0.205, clm: true }, triton: { masse: 7.4, aero: 0.20, clm: true }, tritonb: { masse: 7.4, aero: 0.20, clm: true }
+  plasma: { masse: 7.6, aero: 0.20, clm: true }, speed: { masse: 7.5, aero: 0.205, clm: true }, triton: { masse: 7.4, aero: 0.20, clm: true }, tritonb: { masse: 7.4, aero: 0.20, clm: true },
+  // (v115) gravel : plus lourds (pneus larges compris) et position un peu plus relevée
+  gr_dune: { masse: 6.5, aero: -0.02, gravel: true }, gr_foret: { masse: 6.3, aero: -0.022, gravel: true }, gr_ardoise: { masse: 6.2, aero: -0.015, gravel: true },
+  // d'après photos : Astr RS léger, Kanzo Fast 2.0 profilé (poids et gain d'air estimés)
+  astr: { masse: 6.0, aero: -0.015, gravel: true }, kanzo: { masse: 6.3, aero: -0.004, gravel: true }
 };
 // vélo de chrono en groupe (à moins de GROUPE_DIST m d'un autre coureur) : le coureur se relève sur les cornes (prolongateurs dangereux en peloton),
 // il perd l'essentiel du gain d'air de la position chrono et profite moins bien de l'abri des autres (vélo nerveux, moins bien placé dans les roues)
@@ -178,11 +182,12 @@ const PERF_ROUES = { "35": { masse: 1.30, aero: 0 }, "45": { masse: 1.40, aero: 
   zipp404: { masse: 1.53, aero: 0.021 }, streem60: { masse: 1.52, aero: 0.022 }, sharq: { masse: 1.52, aero: 0.023 }, wake6560: { masse: 1.45, aero: 0.027 } };
 function materielVelo(velo, roues) {
   const v = PERF_VELOS[velo] || PERF_VELOS.simple, r = PERF_ROUES[roues] || PERF_ROUES["35"];
-  return { masse: v.masse + r.masse, aero: v.aero + r.aero, clm: !!v.clm };
+  return { masse: v.masse + r.masse, aero: v.aero + r.aero, clm: !!v.clm, gravel: !!v.gravel };
 }
 const Aero = (function () {
   const CDA = 0.34;                                        // position aux cocottes (m²)
-  const CRR = { bitume: 0.0055, gravier: 0.0095, terre: 0.012, pave: 0.01224 };   // (v69 suite) pavés du Nord   // route.revetement : à renseigner pour un nouveau monde (bitume par défaut)
+  const CRR = { bitume: 0.0055, gravier: 0.0095, terre: 0.012, pave: 0.01224,
+                cailloux: 0.014, boue: 0.019, sable: 0.021, gue: 0.025 };      // (v115) gravel (les plus fortes valeurs sont tassées avant l'envoi au home trainer)   // (v69 suite) pavés du Nord   // route.revetement : à renseigner pour un nouveau monde (bitume par défaut)
   const PLUIE_CRR = 1.12;                                  // chaussée mouillée : +12 % de résistance au roulement
   const DENSITE_PAR_160M = 0.02;                           // l'air s'allège de 2 % tous les 160 m de montée
   const VENT_SOL = 0.6;                                    // 60 % du vent météo à 1 m du sol
@@ -294,10 +299,11 @@ const Peloton = (function () {
              sprinteur: [["foil", "65"], ["noah", "streem60"], ["bmc", "sharq"], ["foil", "zipp404"], ["noah", "mavic52"]],
              baroudeur: [["madone", "50"], ["c68", "duraace"], ["bmc", "wake6560"], ["madone", "comete50"], ["c68", "cosmic45"]],
              puncheur: [["dogma", "45"], ["addict", "comete45"], ["noah", "enve40"], ["dogma", "streem45"]] },
+    gravel: { grimpeur: [["gr_dune", "35"], ["astr", "45"]], sprinteur: [["kanzo", "65"], ["gr_ardoise", "50"]], baroudeur: [["gr_foret", "35"], ["kanzo", "50"]], puncheur: [["astr", "50"], ["gr_dune", "50"]] },   // (v115)
     clm: { grimpeur: [["triton", "65"]], sprinteur: [["speed", "disque"]], baroudeur: [["plasma", "65"]], puncheur: [["tritonb", "65"]] }
   };
   function veloIA(r) {
-    const clm = !!(Aero.reg && Aero.reg.clm), l = VELOS_IA[clm ? "clm" : "route"][r.id] || [["simple", "35"]], v = l[(r.look >>> 4 || 0) % l.length], m = materielVelo(v[0], v[1]);
+    const clm = !!(Aero.reg && Aero.reg.clm), l = VELOS_IA[clm ? "clm" : route.gravel ? "gravel" : "route"][r.id] || [["simple", "35"]], v = l[(r.look >>> 4 || 0) % l.length], m = materielVelo(v[0], v[1]);
     r.clm = clm; r.velo = v[0]; r.roues = v[1]; r.masseVelo = m.masse; r.aeroVelo = m.aero;
   }
   // (v69 suite) coureurs tirés au hasard : profil, nom, femme ou homme, allure, maillot, x = place dans la fourchette du niveau (0 à 1) ;
@@ -738,6 +744,7 @@ const Peloton = (function () {
         r.grp += ((proche ? 1 : 0) - r.grp) * Math.min(1, dt * 0.7);
         ab = 1 - (1 - ab) * (1 - MALUS_CLM_ABRI * r.grp);
       } else r.grp = 0;
+      ab = 1 - (1 - ab) * Gravel.abriK(r.d);               // (v115) sur la terre, on profite moins bien des roues
       const cda = cdaIA(r), m = r.masse + r.masseVelo;
       const ang = Math.atan(pente(r.d) / 100);
       const va = r.v + ctx.vent(r.d), res = (m * G * (Math.sin(ang) + crrA(r.d) * Math.cos(ang)) + 0.5 * ctx.rho * cda * ab * va * Math.abs(va)) * RESISTANCE_PLUS;
@@ -862,7 +869,7 @@ function capRoute(d) {                     // direction de la route (x, z) à la
 // revêtement à la distance d : « gravier » dans les secteurs de chemin blanc (route.secteurs, Toscane), sinon celui du monde
 function revetementA(d) {
   const sct = route.secteurs;
-  if (sct) { const x = route.boucle ? ((d % route.longueur) + route.longueur) % route.longueur : d; for (const q of sct) if (x >= q[0] && x <= q[1]) return q[3] === "pave" ? "pave" : "gravier"; }   // (v69 suite) 4e valeur « pave » : secteur pavé
+  if (sct) { const x = route.boucle ? ((d % route.longueur) + route.longueur) % route.longueur : d; for (const q of sct) if (x >= q[0] && x <= q[1]) return q[3] || "gravier"; }   // 4e valeur : revêtement du secteur (« pave », ou ceux du gravel v115)
   return route.revetement || "bitume";
 }
 function enVille(d) { if (route.boucle) d %= route.longueur; return !!(route.villes && route.villes.some((q) => d >= q[0] && d <= q[1])); }
@@ -871,11 +878,11 @@ function majConditionsAir(dt) {
   Aero.maj(dt, etat);
   condAir.rho = Aero.densite(balade.altitude);
   const pluie = etat === "pluie" || etat === "orage";
-  condAir.crr = Aero.roulement(revetementA(balade.distance), pluie);   // aussi envoyé au home trainer : plus dur sur le chemin blanc
+  condAir.crr = Aero.roulement(revetementA(balade.distance), pluie) * Gravel.facteur(balade.distance);   // aussi envoyé au home trainer : plus dur sur le chemin blanc
   condAir.cap = capRoute(balade.distance); condAir.ville = enVille(balade.distance);
   condAir.ventFace = Aero.ventDeFace(condAir.cap, condAir.ville);
-  Peloton.regler({ rho: condAir.rho, crr: condAir.crr, crrA: (d) => Aero.roulement(revetementA(d), pluie), vent: (d) => Aero.ventDeFace(capRoute(d), enVille(d)),
-                   vsure: Aero.reg.frein ? vitesseVirage : null });
+  Peloton.regler({ rho: condAir.rho, crr: condAir.crr, crrA: (d) => Aero.roulement(revetementA(d), pluie) * Gravel.facteurIA(d), vent: (d) => Aero.ventDeFace(capRoute(d), enVille(d)),
+                   vsure: route.gravel ? (d, v) => Math.min(Gravel.vmax(d, v), Aero.reg.frein ? vitesseVirage(d, v) : Infinity) : Aero.reg.frein ? vitesseVirage : null });
 }
 /* (v69 suite) Freinage avant les virages serrés : la vitesse sûre dans un virage de rayon R est √(A_LAT × R) (A_LAT = 4,5 m/s² : coureur bien penché,
    un virage à angle droit de rayon 20 m se prend à 34 km/h, une épingle de 10 m à 24 km/h) ; on freine (3,5 m/s²) assez tôt pour y arriver.
@@ -953,6 +960,7 @@ function avancer(dt, puissance, pente) {
   const v = Math.max(balade.vitesse, modeActuel() === "erg" ? 0.3 : 1);
   condAir.abri = Peloton.actif() && (Peloton.mode() !== "clm" || Peloton.ttt()) ? Peloton.abriPour(balade.distance, 0.9) : 1;   // contre-la-montre : pas d'aspiration (sauf par équipe : abri de tes coéquipiers)
   if (typeof Groupe !== "undefined" && Groupe.actif() && $("peloton-mode").value !== "clm" && !(Peloton.actif() && Peloton.mode() === "clm")) condAir.abri = Math.min(condAir.abri, Groupe.abriPour(balade.distance));   // (v71) derrière un ami
+  condAir.abri = 1 - (1 - condAir.abri) * Gravel.abriK(balade.distance);      // (v115) gravel : moins d'abri hors de l'asphalte
   // vélo de chrono en groupe : malus progressif (environ 1,5 s pour se relever ou se remettre en position)
   // (v104) un ami de la sortie de groupe tout près compte comme un coureur virtuel (avant : aucun malus du vélo de chrono dans sa roue)
   const amiProche = Aero.reg.clm && typeof Groupe !== "undefined" && Groupe.actif() && Groupe.positions().some((a) => Math.abs(a.d - balade.distance) < GROUPE_DIST);
@@ -961,7 +969,9 @@ function avancer(dt, puissance, pente) {
   if (Aero.reg.clm) condAir.abri = 1 - (1 - condAir.abri) * (1 - MALUS_CLM_ABRI * Aero.reg.groupe);
   const air = balade.vitesse + condAir.ventFace;       // vitesse de l'air par rapport au cycliste
   // (v69 suite) virage serré devant : freins (seulement dans le jeu, le home trainer ne change pas)
-  const vc = Aero.reg.frein && balade.vitesse > 6 ? vitesseVirage(balade.distance, balade.vitesse) : Infinity;
+  const vc = Math.min(Aero.reg.frein && balade.vitesse > 6 ? vitesseVirage(balade.distance, balade.vitesse) : Infinity,
+                      balade.vitesse > 4 ? Gravel.vmax(balade.distance, balade.vitesse) : Infinity,
+                      Gravel.etat.crevaison > 0 ? 3 : Infinity);       // (v115) terrain : descentes prudentes, gués
   const frein = balade.vitesse > vc + 0.2 ? masse * Math.min(5.5, (balade.vitesse - vc) * 2.5 + 1) : 0;
   condAir.frein = frein > 0 ? 1 : Math.max(0, (condAir.frein || 0) - dt * 2);
   const resistance = (masse * g * (Math.sin(angle) + condAir.crr * Math.cos(angle)) + 0.5 * condAir.rho * Aero.cdaUtilisateur() * condAir.abri * air * Math.abs(air)) * RESISTANCE_PLUS + frein;
@@ -969,7 +979,8 @@ function avancer(dt, puissance, pente) {
   const vit = balade.vitesse, rhoCda = 0.5 * condAir.rho;
   condAir.gainW = Math.max(0, rhoCda * air * Math.abs(air) * vit * (Aero.CDA - Aero.cdaUtilisateur() * condAir.abri));
   condAir.ventW = rhoCda * Aero.cdaUtilisateur() * condAir.abri * (air * Math.abs(air) - vit * vit) * vit;
-  const poussee = (puissance * rendement) / v;
+  Gravel.etat.watts = puissance;
+  const poussee = (puissance * (Gravel.etat.fringale ? 0.75 : 1) * rendement) / v;      // (v115) fringale en aventure gravel : dans le jeu seulement
   balade.vitesse = Math.max(0, balade.vitesse + ((poussee - resistance) / masse) * dt);
   const pas = balade.vitesse * dt;
   balade.distance += pas;
@@ -1025,7 +1036,9 @@ function envoyerPenteValeur(envoyee) {
   buf.setUint8(0, 0x11);
   buf.setInt16(1, vent, true);
   buf.setInt16(3, Math.round(envoyee * 100), true);
-  buf.setUint8(5, Math.min(255, crr));
+  // (v115) le protocole s'arrête à 255 : au-dessus de 220 la valeur est tassée au lieu d'être coupée,
+  // pour que pneus et trace se sentent encore dans le sable, la boue et les gués
+  buf.setUint8(5, crr <= 220 ? crr : Math.round(220 + 35 * (1 - Math.exp(-(crr - 220) / 60))));
   buf.setUint8(6, Math.min(255, cw));
   ecrireCommande(Array.from(new Uint8Array(buf.buffer)));
 }

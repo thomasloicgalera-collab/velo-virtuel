@@ -52,7 +52,11 @@ const BIBLIO = [
   { cat: "Force et vélocité", neuf: true, nom: "Force au seuil 6 × 5 min à 60 tr/min", desc: "Six blocs de 5 min à 95 % du FTP, gros braquet.", blocs: [[12, 50, 70], ...rep(6, [[5, 95, undefined, false, undefined, 60], [3, 55]]), [6, 55, 45]] },
   { cat: "Tempo et sweet spot", neuf: true, nom: "Sweet spot 3 × 20 min", desc: "Une heure à 90 % du FTP en trois blocs.", blocs: [[12, 50, 70], [20, 90], [5, 55], [20, 90], [5, 55], [20, 90], [8, 55, 45]] },
   { cat: "VO2max et anaérobie", neuf: true, nom: "Puissance 12 × 30 s", desc: "Douze efforts de 30 s très violents, 4 min 30 entre chacun.", blocs: [[12, 50, 70], ...rep(12, [[0.5, 170, undefined, true], [4.5, 50]]), [5, 50, 40]] },
-  { cat: "VO2max et anaérobie", neuf: true, nom: "Express 30 min – 2 sprints", desc: "Une demi-heure tranquille avec deux sprints de 20 s à fond.", blocs: [[12, 45, 65], [1 / 3, 170, undefined, true], [4, 45], [1 / 3, 170, undefined, true], [40 / 3, 55, 45]] }
+  { cat: "VO2max et anaérobie", neuf: true, nom: "Express 30 min – 2 sprints", desc: "Une demi-heure tranquille avec deux sprints de 20 s à fond.", blocs: [[12, 45, 65], [1 / 3, 170, undefined, true], [4, 45], [1 / 3, 170, undefined, true], [40 / 3, 55, 45]] },
+  // (v115) préparation gravel (programme « Prépa gravel ») : à la fin du tableau pour ne pas changer les clés des autres
+  { cat: "Gravel", nom: "Gravel – force sur piste 4 × 8 min", desc: "Braquet lourd à 65 tr/min, comme dans une piste molle : 4 blocs de 8 min à 85 % du FTP.", blocs: [[12, 50, 70], ...rep(4, [[8, 85, undefined, false, undefined, 65], [4, 55]]), [6, 55, 45]] },
+  { cat: "Gravel", nom: "Gravel – relances 3 × 12 min", desc: "Allure soutenue cassée par des relances de 20 s, comme à la sortie d’un virage ou d’un gué.", blocs: [[12, 50, 70], ...rep(3, [...rep(6, [[5 / 3, 85], [1 / 3, 130]]), [5, 55]]), [6, 55, 45]] },
+  { cat: "Gravel", nom: "Gravel – longue 2 h 30 à secteurs", desc: "Endurance avec cinq secteurs de 6 min plus durs. Mange et bois toutes les 20 à 30 min.", blocs: [[15, 50, 65], ...rep(5, [[6, 90], [18, 65]]), [15, 60, 45]] }
 ];
 const blocsVersIntervalles = (blocs) => blocs.map(([min, pct, fin, libre, fc, cad]) => {
   const iv = fin !== undefined ? { min, pct, fin } : { min, pct };
@@ -411,7 +415,7 @@ function sauverImportees() { try { localStorage.setItem(CLE_SEANCES, JSON.string
 
 /* ----- (v113) Bibliothèque en cartes : une rangée par catégorie qu'on fait défiler de côté ; la fiche de la séance choisie s'ouvre sous sa rangée ----- */
 const SQ = { filtre: "toutes", sel: "", defil: {} };
-const SQ_FILTRES = [["toutes", "Toutes"], ["Endurance et récupération", "Endurance"], ["Tempo et sweet spot", "Tempo"], ["Seuil", "Seuil"], ["VO2max et anaérobie", "VO2max"], ["Force et vélocité", "Force et vélocité"], ["Tests", "Tests"], ["Sur le parcours", "Sur le parcours"], ["mes", "Mes séances"]];
+const SQ_FILTRES = [["toutes", "Toutes"], ["Endurance et récupération", "Endurance"], ["Tempo et sweet spot", "Tempo"], ["Seuil", "Seuil"], ["VO2max et anaérobie", "VO2max"], ["Gravel", "Gravel"], ["Force et vélocité", "Force et vélocité"], ["Tests", "Tests"], ["Sur le parcours", "Sur le parcours"], ["mes", "Mes séances"]];
 const niveauSeance = (IF) => (IF < 0.6 ? "Facile" : IF < 0.75 ? "Modérée" : IF < 0.9 ? "Soutenue" : IF < 1.02 ? "Dure" : "Très dure");
 // « 45 min », « 1 h », « 1 h 15 »
 function dureeCourte(sec) { const m = Math.round(sec / 60); return m < 60 ? m + " min" : Math.floor(m / 60) + " h" + (m % 60 ? " " + String(m % 60).padStart(2, "0") : ""); }

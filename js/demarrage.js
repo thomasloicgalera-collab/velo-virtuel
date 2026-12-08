@@ -37,12 +37,13 @@ function majMateriel() {
   const montee = ((ref.masse - m.masse) / (poids + ref.masse)) * 100;      // % de vitesse gagné dans une montée raide (vitesse ∝ 1 / masse)
   const jauge = (x) => '<span class="jauge"><span style="width:' + Math.round(Math.max(4, Math.min(100, x))) + '%"></span></span>';
   const fr = (x, n) => x.toFixed(n).replace(".", ",");
-  el.innerHTML = '<div class="fiche-ligne"><b>' + fr(m.masse, 1) + '&nbsp;kg</b> · air <b>−' + fr(m.aero * 100, 1).replace(",0", "") + '&nbsp;%</b></div>' +
-    '<div class="fiche-ligne">Plat ' + jauge(m.aero / 0.05 * 100) + ' <small>+' + fr(plat, 1) + '&nbsp;km/h à 250&nbsp;W</small></div>' +
+  el.innerHTML = '<div class="fiche-ligne"><b>' + fr(m.masse, 1) + '&nbsp;kg</b> · air <b>' + (m.aero >= 0 ? '−' : '+') + fr(Math.abs(m.aero) * 100, 1).replace(",0", "") + '&nbsp;%</b></div>' +
+    '<div class="fiche-ligne">Plat ' + jauge(m.aero / 0.05 * 100) + ' <small>' + (plat >= 0 ? '+' : '−') + fr(Math.abs(plat), 1) + '&nbsp;km/h à 250&nbsp;W</small></div>' +
     '<div class="fiche-ligne">Montée ' + jauge((ref.masse - m.masse) / 1.3 * 100) + ' <small>' + (montee >= 0 ? '+' : '−') + fr(Math.abs(montee), 1) + '&nbsp;% de vitesse</small></div>' +
     (m.clm ? '<div class="fiche-ligne"><small>En groupe (à moins de ' + GROUPE_DIST + '&nbsp;m d’un autre coureur)&nbsp;: tu te relèves sur les cornes, le gain d’air tombe à −' +
       fr(m.aero * (1 - MALUS_CLM_AIR) * 100, 1).replace(",0", "") + '&nbsp;% et l’aspiration est réduite de moitié.</small></div>' : '');
 }
+Gravel.brancher();                                          // (v115) pneus, crevaisons, trace
 ["vent-actif", "materiel-aero"].forEach((id) => $(id).addEventListener("change", () => { lireAero(); sauverReglages(); }));
 $("affiche-3d").addEventListener("change", () => { $("monde-conteneur").hidden = !$("affiche-3d").checked; sauverReglages(); });
 $("monde").addEventListener("change", () => { if (monde3d) monde3d.definirTheme($("monde").value); sauverReglages(); });

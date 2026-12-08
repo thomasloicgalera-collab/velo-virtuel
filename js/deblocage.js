@@ -9,7 +9,7 @@
 const Deblocage = (function () {
   // niveau demandé ; ce qui n'est pas dans la liste est libre
   const NIVEAUX = {
-    "avatar-velo": { addict: 1, noah: 6, c68: 10, bmc: 14 },
+    "avatar-velo": { addict: 1, noah: 6, c68: 10, bmc: 14, astr: 1, kanzo: 1, gr_dune: 1, gr_foret: 5, gr_ardoise: 11 },
     "avatar-roues": { corima45: 1, cosmic45: 1, comete45: 2, comete50: 3, streem45: 4, bora35: 5, enve40: 7, zipp404: 8, mavic52: 9,
       streem60: 11, duraace: 12, shamal: 13, sharq: 16, lw_ob: 18, wake6560: 20 },
     // (v105) motifs de maillot (numéros du dessin dans js/monde3d.js) ; uni, manches et bas sont libres

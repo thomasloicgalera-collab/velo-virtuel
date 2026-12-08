@@ -12,9 +12,9 @@ const Tour = (function () {
   const TYPES = { plat: "Plat", vallonne: "Vallonné", montagne: "Montagne", clm: "Contre-la-montre" };
   // mondes possibles pour chaque type d'étape, avec la distance visée (0 = parcours en entier, aller simple)
   const BANQUE = {
-    plat: [["mer", 30], ["nord", 31], ["criterium", 40], ["longchamp", 40], ["triS", 40]],
-    vallonne: [["ardennes", 50], ["toscane", 40], ["desert", 40], ["huy", 40], ["lbl", 0], ["flandres", 0]],
-    montagne: [["pyrenees", 0], ["alpes", 0]],
+    plat: [["mer", 30], ["nord", 31], ["criterium", 40], ["longchamp", 40], ["triS", 40], ["camargue", 0], ["tulipes", 0]],
+    vallonne: [["ardennes", 50], ["toscane", 40], ["desert", 40], ["huy", 40], ["lbl", 0], ["flandres", 0], ["valensole", 0]],
+    montagne: [["pyrenees", 0], ["alpes", 0], ["volcans", 0], ["fjord", 0], ["sella", 0]],
     clm: [["triXS", 10], ["triS", 20], ["prologue", 0], ["polders", 40], ["chronocol", 0], ["alpehuez", 0]]
   };
   // (v96) Grands Tours : 8 étapes (une semaine), 12 et 21 étapes ; deux contre-la-montre, un tiers de montagne ; les mondes se répètent quand la banque est épuisée

@@ -18,6 +18,7 @@ const Revoir = (function () {
     Object.assign(R, { actif: true, s: samples, res, t: 0, x: 4, pause: false, i: 0 });
     afficherOnglet("world");
     entrerMonde(m.id, document.createElement("div"));
+    Gravel.oublier();                          // pas de boue ni de choix de trace restés de la sortie précédente
     balade.d0 = res.d0 || 0; balade.enCours = false; balade.auto = false; balade.temps = 0;
     balade.distance = balade.d0 + (samples[0].d || 0);
     $("world-jeu").classList.add("revoir"); $("revoir-barre").hidden = false;

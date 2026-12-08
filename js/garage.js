@@ -24,13 +24,14 @@ const Garage = (function () {
 
   /* ---------- vignettes dessinées en SVG ---------- */
   const COUL_VELO = { mystero: "#2ab7a9", v5rs: "#e8e8ee", y1rs: "#f1f1f1", melee: "#2a2d33", dogma: "#d42b2b", foil: "#9096a0", madone: "#f6f6f6", simple: "#5b8def",
-    plasma: "#f4f6f4", speed: "#7a46b8", triton: "#26211e", tritonb: "#8fc9ee", c68: "#eceded", bmc: "#4a4c51", noah: "#c2951c", addict: "#2f9c82" };
+    plasma: "#f4f6f4", speed: "#7a46b8", triton: "#26211e", tritonb: "#8fc9ee", c68: "#eceded", bmc: "#4a4c51", noah: "#c2951c", addict: "#2f9c82",
+    astr: "#2c8279", kanzo: "#202220", gr_dune: "#b98a4e", gr_foret: "#2f5a3c", gr_ardoise: "#4a545e" };
   function svgVelo(id) {
-    const c = COUL_VELO[id] || "#888", p = PERF_VELOS[id], clm = !!(p && p.clm);
+    const c = COUL_VELO[id] || "#888", p = PERF_VELOS[id], clm = !!(p && p.clm), gr = !!(p && p.gravel);
     const tr = (d, col, w) => '<path d="' + d + '" stroke="' + col + '" stroke-width="' + w + '" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
     const cadre = "M26,48 L54,50 L44,22 L82,24 L54,50 M26,48 L44,22 M82,24 L94,48";
     const roue = (x) => clm ? '<circle cx="' + x + '" cy="48" r="17" fill="#2b2f36"/><circle cx="' + x + '" cy="48" r="5" fill="#8a919c"/>'
-      : '<circle cx="' + x + '" cy="48" r="17" fill="none" stroke="#2b2f36" stroke-width="3.2"/><circle cx="' + x + '" cy="48" r="2.5" fill="#2b2f36"/>';
+      : (gr ? '<circle cx="' + x + '" cy="48" r="17.5" fill="none" stroke="#b58a5a" stroke-width="5.5"/>' : "") + '<circle cx="' + x + '" cy="48" r="' + (gr ? 19.5 : 17) + '" fill="none" stroke="#2b2f36" stroke-width="3.2"/><circle cx="' + x + '" cy="48" r="2.5" fill="#2b2f36"/>';
     return '<svg viewBox="0 0 120 72" aria-hidden="true">' + roue(26) + roue(94) + tr(cadre, "#20242b", 7) + tr(cadre, c, 4.2) +
       tr("M40,19 L50,19 M82,24 L84,17 L92,18", "#20242b", 3.2) + (clm ? tr("M84,19 L104,21", "#20242b", 3) : "") + "</svg>";
   }
@@ -124,7 +125,7 @@ const Garage = (function () {
     bora35: "35 mm · rayons groupés par trois", enve40: "40 mm · trois repères blancs", shamal: "Vagues de 40 à 45 mm", corima45: "45 mm · 20 rayons croisés", cosmic45: "45 mm · décor gris",
     comete45: "45 mm · rayons plats gris", comete50: "50 mm · décor blanc", streem45: "50 mm · 15 rayons", lw_ob: "48 mm · carbone tissé, très légères", duraace: "50 mm · rayons argentés",
     mavic52: "52 mm · grand décor argent", zipp404: "54 mm · grises et blanches", streem60: "60 mm · très profondes", sharq: "24 vagues, de 57 à 62 mm", wake6560: "Grandes vagues, de 60 à 65 mm" };
-  const SOUS_VELO = { simple: "Vélo de base", mystero: "Bleu-vert", v5rs: "Grimpeur léger", y1rs: "Aéro et rapide", melee: "Noir mat", dogma: "Rouge", foil: "Aéro", madone: "Blanc", plasma: "Blanc et vert", speed: "Violet", triton: "Noir et cuivre", tritonb: "Bleu clair",
+  const SOUS_VELO = { astr: "Gravel léger, blanc et vert", kanzo: "Gravel aéro, noir satiné", gr_dune: "Gravel polyvalent", gr_foret: "Gravel léger", gr_ardoise: "Gravel de course", simple: "Vélo de base", mystero: "Bleu-vert", v5rs: "Grimpeur léger", y1rs: "Aéro et rapide", melee: "Noir mat", dogma: "Rouge", foil: "Aéro", madone: "Blanc", plasma: "Blanc et vert", speed: "Violet", triton: "Noir et cuivre", tritonb: "Bleu clair",
     addict: "Le plus léger, pour la montagne", noah: "Très aéro, noir et or", c68: "Classique italien", bmc: "Aéro et assez léger" };
   const CASQUES = [["classique", "Route classique", "Fentes d’aération, tout-terrain"], ["aero", "Aéro", "Grandes aérations latérales"], ["evade", "Route lisse", "Rainures et longue queue"], ["ventile", "Ventilé", "Fentes et bande noire"], ["chrono", "Contre-la-montre", "Queue longue et visière"]];
   const VERRES_T = { orange: "Miroir orange", bleu: "Miroir bleu", violet: "Miroir violet", fume: "Fumés" };

@@ -15,7 +15,11 @@ const Programmes = (function () {
     { id: "montagne", nom: "Préparation montagne", niveau: "Intermédiaire", desc: "6 semaines pour grimper : séances qui suivent le profil du parcours et efforts dans les montées (choisis un parcours qui monte : Alpes, Pyrénées, Ventoux, Ardennes).",
       semaines: [["Endurance 1 h", "Suivre le profil – endurance", "Tempo 2 × 15 min"], ["Efforts en montée – tempo (85 %)", "Endurance 1 h", "Sweet spot 2 × 10 min"], ["Efforts en montée – seuil (98 %)", "Sortie longue 2 h", "Suivre le profil – tempo"], ["Endurance 45 min", "Récupération active", "Efforts en montée – tempo (85 %)"], ["Efforts en montée – seuil (98 %)", "Over-under", "Sortie longue 2 h"], ["Efforts en montée – VO2 (112 %)", "Endurance 1 h", "Test FTP 2 × 8 minutes"]] },
     { id: "vo2", nom: "Explosivité et VO2max", niveau: "Avancé", desc: "4 semaines intenses : efforts de 30 s à 5 min et sprints, avec de l’endurance entre les séances dures. Pour passer un cap en course.",
-      semaines: [["VO2max 5 × 3 min", "Endurance 1 h", "Pyramide"], ["30/30 – 2 séries de 8", "Endurance 45 min", "VO2max 5 × 3 min"], ["Sprints 8 × 15 s", "Sweet spot 2 × 10 min", "Pyramide"], ["Endurance 45 min", "Récupération active", "Seuil 3 × 5 min"]] }
+      semaines: [["VO2max 5 × 3 min", "Endurance 1 h", "Pyramide"], ["30/30 – 2 séries de 8", "Endurance 45 min", "VO2max 5 × 3 min"], ["Sprints 8 × 15 s", "Sweet spot 2 × 10 min", "Pyramide"], ["Endurance 45 min", "Récupération active", "Seuil 3 × 5 min"]] },
+    // (v115)
+    { id: "gravel", nom: "Prépa gravel", niveau: "Intermédiaire", desc: "6 semaines pour le gravel : force à basse cadence, relances et sorties longues, avec une semaine d’allègement (4).",
+      semaines: [["Force 5 × 5 min à 60 tr/min", "Endurance 45 min", "Sortie longue 2 h"], ["Gravel – force sur piste 4 × 8 min", "Endurance 1 h", "Sortie longue 2 h"], ["Gravel – relances 3 × 12 min", "Endurance 45 min", "Gravel – longue 2 h 30 à secteurs"],
+        ["Endurance 45 min", "Récupération active", "Endurance 1 h"], ["Gravel – force sur piste 4 × 8 min", "Gravel – relances 3 × 12 min", "Gravel – longue 2 h 30 à secteurs"], ["Gravel – relances 3 × 12 min", "Récupération active", "Gravel – longue 2 h 30 à secteurs"]] }
   ];
   const lire = () => { try { const j = JSON.parse(localStorage.getItem(CLE)); return j && CATALOGUE.some((p) => p.id === j.id) ? j : null; } catch (e) { return null; } };
   let etat = lire();

@@ -87,7 +87,13 @@ const FICHES = (function () {
     "Puissance 12 × 30 s": f(4.5, "Chaque effort est très violent ; les longues récupérations permettent de recommencer.", "Puissance maximale et résistance à la répétition des attaques ; gains vus aussi en contre-la-montre.", "Cyclistes entraînés qui préparent des courses nerveuses.",
       { max: true, etudes: [E.laursen, E.stepto], adapte: "Les études donnaient une puissance très élevée mesurée en laboratoire. Ici : effort libre ; 4 min 30 de récupération comme dans la première étude." }),
     "Express 30 min – 2 sprints": f(2.5, "Presque tout est tranquille, sauf deux fois 20 secondes à fond absolu.", "Un coup de fouet pour la forme cardio avec très peu d’effort total.", "Quand on manque de temps ou d’envie ; personnes en bonne santé.",
-      { max: true, etudes: [E.vollaard], adapte: "Les études utilisent une séance de 10 min ; ici l’échauffement et la fin sont allongés à 30 min." })
+      { max: true, etudes: [E.vollaard], adapte: "Les études utilisent une séance de 10 min ; ici l’échauffement et la fin sont allongés à 30 min." }),
+    "Gravel – force sur piste 4 × 8 min": f(3.5, "Les jambes poussent lourd mais le souffle reste maîtrisé. Arrête au moindre mal aux genoux.", "Habitue à appuyer à basse cadence, comme dans le sable, la boue ou une montée caillouteuse.", "Cyclistes réguliers aux genoux en bon état, une fois par semaine avant un objectif gravel.",
+      { adapte: "Séance composée par l’application, sans étude qui la teste telle quelle." }),
+    "Gravel – relances 3 × 12 min": f(4, "Soutenu en continu ; chaque relance fait monter le souffle qui n’a pas le temps de redescendre.", "Relancer sans s’asphyxier, ce que demande un parcours qui casse le rythme.", "Cyclistes entraînés, une fois par semaine.",
+      { adapte: "Séance composée par l’application, sans étude qui la teste telle quelle." }),
+    "Gravel – longue 2 h 30 à secteurs": f(4, "Facile entre les secteurs, appuyé dedans. La difficulté vient surtout de la durée.", "Endurance longue et gestion de l’effort et du ravitaillement.", "Pour préparer une sortie ou une course gravel de plusieurs heures.",
+      { adapte: "Séance composée par l’application, sans étude qui la teste telle quelle." })
   };
 })();
 const PRUDENCE_MAX = "Effort maximal : fais-le seulement en bonne santé et bien échauffé. Arrête en cas de douleur dans la poitrine, de malaise, de vertige ou d’essoufflement anormal. Reprise après une longue pause, problème de cœur ou doute : demande d’abord l’avis d’un médecin.";

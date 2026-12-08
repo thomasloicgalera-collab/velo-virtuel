@@ -14,6 +14,18 @@ const Fond = (function () {
     mer: { nom: "Bord de mer", ciel: ["#F2A877", "#FFE5C4"], soleil: "#FFF1D0", loin: [548, 40, 10, "#B6957F"], mer: "#2E7FB0", milieu: [720, 70, 7, "#CDB27E"], pres: [800, 45, 6, "#86AE5C"], sol: "#D9C08A", arbre: ["#3F6E36", "#4F8442"], arbres: "pin", route: "#3A3F47" },
     ardennes: { nom: "Forêt des Ardennes", ciel: ["#8DB3D2", "#E2EAEC"], soleil: "#FFF3DE", loin: [570, 130, 7, "#8C9DA6"], milieu: [690, 130, 8, "#3F6B45"], pres: [790, 60, 6, "#2E5A36"], sol: "#3C6A38", arbre: ["#24503A", "#2F6A3E"], arbres: "sapin", route: "#3A3F47" },
     toscane: { nom: "Collines de Toscane", ciel: ["#E9A86E", "#FBE3BE"], soleil: "#FFF0CF", loin: [560, 110, 7, "#B69B76"], milieu: [690, 100, 8, "#C9B062"], pres: [790, 50, 6, "#9DA450"], sol: "#B3A35A", arbre: ["#2C4A2E", "#35573A"], arbres: "sapin", route: "#3A3F47" },
+    camargue: { nom: "Camargue", ciel: ["#6FAEE0", "#F4E6D2"], soleil: "#FFF0CC", loin: [570, 20, 8, "#A9B4B8"], mer: "#4E8A94", milieu: [730, 20, 6, "#B9AE84"], pres: [800, 25, 6, "#9A9A5E"], sol: "#A8A06C", arbre: ["#6F8A58", "#80946A"], arbres: "pin", route: "#3A3F47" },
+    hollande: { nom: "Hollande", ciel: ["#5C9CDA", "#DCEBF4"], soleil: "#FFF6DC", loin: [575, 16, 8, "#9DB4C0"], milieu: [700, 18, 6, "#D8404A"], pres: [795, 22, 6, "#F0C020"], sol: "#5E9A40", arbre: ["#3F7A38", "#52904A"], arbres: "rond", route: "#3A3F47" },
+    provence: { nom: "Provence", ciel: ["#4A90DC", "#E4ECF4"], soleil: "#FFF2C8", loin: [560, 90, 6, "#8E9CBA"], milieu: [700, 60, 8, "#C9AC5C"], pres: [795, 40, 6, "#7E5CB4"], sol: "#8A68BC", arbre: ["#4A6632", "#5E7A40"], arbres: "rond", route: "#3A3F47" },
+    auvergne: { nom: "Volcans d’Auvergne", ciel: ["#6296CC", "#DAE6EE"], soleil: "#FFF4DC", loin: [570, 190, 5, "#6E8672"], milieu: [690, 130, 6, "#4E7C3C"], pres: [790, 60, 6, "#3C6A2E"], sol: "#4A7A34", arbre: ["#27502E", "#34663A"], arbres: "sapin", route: "#3A3F47" },
+    fjord: { nom: "Fjord de Norvège", ciel: ["#5584B8", "#D4E2EC"], soleil: "#F4F6FF", loin: [610, 330, 8, "#5A6C80"], mer: "#1C4A64", milieu: [730, 60, 7, "#3C6446"], pres: [800, 40, 6, "#2C5236"], sol: "#44683C", arbre: ["#1F4A30", "#2C5E3C"], arbres: "sapin", neige: true, route: "#3A3F47" },
+    dolomites: { nom: "Dolomites", ciel: ["#3A7CD0", "#DCE8F8"], soleil: "#FFF8E4", loin: [600, 390, 26, "#CFAFA2"], milieu: [700, 150, 7, "#5C8048"], pres: [795, 70, 6, "#4C8238"], sol: "#518838", arbre: ["#1F5232", "#2C663C"], arbres: "sapin", route: "#3A3F47" },
+    landes: { nom: "Landes", ciel: ["#6FA8DA", "#EFE6D0"], soleil: "#FFF0CC", loin: [570, 40, 10, "#6C8274"], milieu: [700, 60, 12, "#3E6038"], pres: [795, 30, 7, "#8A9448"], sol: "#C9AC74", arbre: ["#2E5230", "#3C663A"], arbres: "pin", route: "#C2A878" },
+    causses: { nom: "Causses", ciel: ["#5A96D4", "#E8ECEC"], soleil: "#FFF4D8", loin: [560, 80, 6, "#98A0A8"], milieu: [700, 60, 7, "#B4AA80"], pres: [795, 45, 6, "#9C9A64"], sol: "#BCB288", arbre: ["#4A5E34", "#5C7040"], arbres: "rond", route: "#E4DCC6" },
+    kansas: { nom: "Grandes Plaines", ciel: ["#4A8CD6", "#F2E8D4"], soleil: "#FFF2C8", loin: [575, 30, 7, "#B8AC88"], milieu: [705, 35, 6, "#C8AC58"], pres: [800, 30, 6, "#A89A4C"], sol: "#C2A656", arbre: ["#5C7438", "#6E8844"], arbres: "rond", route: "#CDBB98" },
+    gerone: { nom: "Gérone", ciel: ["#5C98D8", "#F0E6DA"], soleil: "#FFF0CC", loin: [565, 130, 6, "#7E8EA4"], milieu: [690, 120, 8, "#4C6A3A"], pres: [795, 60, 6, "#3E5C30"], sol: "#B0784A", arbre: ["#33542E", "#456838"], arbres: "pin", route: "#C89868" },
+    islande: { nom: "Islande", ciel: ["#6C8CAC", "#D6DEE2"], soleil: "#EEF2FF", loin: [580, 210, 7, "#4C5660"], milieu: [700, 80, 8, "#5C6A3C"], pres: [795, 45, 6, "#2C2C2E"], sol: "#36363A", arbre: ["#3C4C30", "#4C5E3A"], arbres: "rond", neige: true, route: "#55504C" },
+    assietta: { nom: "Assietta", ciel: ["#2E6CC4", "#DCE8F6"], soleil: "#FFF6E0", loin: [600, 360, 18, "#8C98AC"], milieu: [700, 140, 8, "#6A8048"], pres: [795, 70, 6, "#8A8258"], sol: "#94885E", arbre: ["#35562E", "#4A6A36"], arbres: "sapin", neige: true, route: "#CCC0A8" },
     ville: { nom: "Ville de nuit", ciel: ["#0E1834", "#3A3552"], soleil: "#DDE6FF", loin: [570, 150, 14, "#252B45"], milieu: [690, 120, 18, "#1D2236"], pres: [790, 50, 8, "#2A2E3A"], sol: "#2E3240", arbre: ["#1E3A2C", "#24452F"], arbres: "rond", route: "#3A3F47" },
     villej: { nom: "Ville de jour", ciel: ["#5B93D6", "#CFE0EE"], soleil: "#FFF3D6", loin: [570, 150, 14, "#8FA3B8"], milieu: [690, 120, 18, "#7C8FA3"], pres: [790, 50, 8, "#6A7788"], sol: "#7A7F88", arbre: ["#1E3A2C", "#24452F"], arbres: "rond", route: "#5A5F67" },
     desert: { nom: "Désert", ciel: ["#EFA865", "#FCE4BF"], soleil: "#FFF4DA", loin: [600, 190, 0, "#C47E4C"], milieu: [700, 90, 6, "#DDA466"], pres: [795, 50, 6, "#E8BD84"], sol: "#E2B172", arbre: ["#4F7D3C", "#5E8F47"], arbres: "cactus", mesa: true, route: "#6B5A48" },
@@ -260,7 +272,7 @@ $("depart-km").addEventListener("change", () => majResumeChoix());
 $("echauffement").addEventListener("change", () => { sauverReglages(); majResumeChoix(); });
 $("seance-monde").addEventListener("change", () => majResumeChoix());
 $("btn-import-accueil").addEventListener("click", () => $("fichier-erg").click());
-function majResumeChoix() { majResumeChoixDetail(); majAccueilB(); }
+function majResumeChoix() { majResumeChoixDetail(); majAccueilB(); Gravel.majAccueil(); }
 // (v70) maquette B : le monde choisi en grand (nom, chiffres, profil coloré par la pente) et le résumé des options repliées
 const NIVEAUX_COURTS = { facile: "facile (80 % FTP)", equilibre: "normal (100 % FTP)", expert: "hardcore (115 % FTP)" };
 let accueilBDemande = false;
@@ -365,10 +377,14 @@ $("btn-cest-parti").addEventListener("click", () => {
 /* ---------- (v90) Accueil en 3 étapes : filtres de parcours ; pastille de connexion de la barre du haut ---------- */
 (function () {
   const CAT = {
-    montagne: (m) => m.theme === "montagne",
-    plaine: (m) => !["montagne", "ville", "villej"].includes(m.theme) && m.modeDefaut !== "clm",
+    // (v114) par profil (mètres de montée par kilomètre), voir profilParcours dans js/mondes.js
+    plat: (m) => !!m.route && profilParcours(m.route) === "plat",
+    vallonne: (m) => !!m.route && profilParcours(m.route) === "vallonne",
+    moyenne: (m) => !!m.route && profilParcours(m.route) === "moyenne",
+    haute: (m) => !!m.route && profilParcours(m.route) === "haute",
     ville: (m) => m.theme === "ville" || m.theme === "villej",
     chrono: (m) => m.modeDefaut === "clm",
+    gravel: (m) => !!(m.route && m.route.gravel),     // (v115)
     gpx: (m) => !m.integre
   };
   let filtre = "tous";
