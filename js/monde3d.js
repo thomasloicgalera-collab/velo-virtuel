@@ -3982,12 +3982,13 @@ function jeterCoureur(c) {
       const lis = 1 - Math.exp(-dt * 9);
       c.relA += (rel - c.relA) * lis; c.voieA += (q.voie - c.voieA) * lis;
       const dd = dRef + ecart + c.relA;
-      const vir = suivreVirage(c.vir || (c.vir = { r: 0, regard: 0 }), dd, q.v || 0, dt), serre = Math.abs(vir.r) > 0.28;      // virage serré : on arrête de pédaler
+      const dtA = e.fige ? 0 : dt;
+      const vir = suivreVirage(c.vir || (c.vir = { r: 0, regard: 0 }), dd, q.v || 0, dtA), serre = Math.abs(vir.r) > 0.28;      // virage serré : on arrête de pédaler
       c.angRoue += (q.v / 0.34) * dt;
       const cadIA = serre ? 0 : q.cad || 0;
       c.angMan += cadIA * 0.10472 * dt;
       const al = c.al || (c.al = etatAllure());
-      c.angMan = suivreAllure(al, c.angMan, cadIA, q.v || 0, q.ratio || 0, vir, rampeH(dd) > 0.01, dt,
+      c.angMan = suivreAllure(al, c.angMan, cadIA, q.v || 0, q.ratio || 0, vir, rampeH(dd) > 0.01, dtA,
         q.vide ? 1 : q.reserve === undefined || q.reserve === null ? 0 : doux01((0.55 - q.reserve) / 0.5));
       if (!!q.clm !== c.clm) { c.clm = !!q.clm; c.velC.visible = c.disque.visible = c.clm; c.velR.visible = !c.clm; c.reelMaj = true; }
       if (c.reel && (q.velo !== c.reel.idV || q.roues !== c.reel.idR)) { c.reel.idV = q.velo; c.reel.idR = q.roues; veloReelIA(c, q.velo, q.roues); c.reelMaj = true; }
@@ -3995,10 +3996,10 @@ function jeterCoureur(c) {
       if (q.velo && q.velo !== c.velo) { c.velo = q.velo; if (COUL_VELO_IA[q.velo] !== undefined) c.matCadre.color.setHex(COUL_VELO_IA[q.velo]); }   // couleur du modèle de vélo
       c.k = q.clm ? 1 - (q.grp || 0) : 0;
       if (!c.dz) c.dz = etatDanseuse(12 + 16 * Math.random());      // chacun reste debout plus ou moins longtemps
-      c.s = danseuse(c.dz, q.ratio || 0, (q.pente || 0) * 100, q.cad || 0, q.v || 0, dt);
-      choisirMains(c.mn || (c.mn = etatMains()), q.ratio || 0, (q.pente || 0) * 100, q.v || 0, c.s > 0.2, L.some((o) => o && o !== q && Math.abs(o.d - q.d) < 6), dt);
-      const pres = L.find((o) => o && o !== q && Math.abs(o.d - q.d) < 3);
-      suivreVie(al, q.ratio || 0, 0, q.v || 0, c.s, vir, pres ? Math.sign(pres.voie - q.voie) : Math.abs(q.d - e.distance) < 3 ? Math.sign(0.9 - q.voie) : 0, dt);
+      c.s = danseuse(c.dz, q.ratio || 0, (q.pente || 0) * 100, cadIA, q.v || 0, dtA);
+      choisirMains(c.mn || (c.mn = etatMains()), q.ratio || 0, (q.pente || 0) * 100, q.v || 0, c.s > 0.2, L.some((o) => o && o !== q && !o.fantome && Math.abs(o.d - q.d) < 6), dtA);
+      const pres = L.find((o) => o && o !== q && !o.fantome && Math.abs(o.d - q.d) < 3);
+      suivreVie(al, q.ratio || 0, 0, q.v || 0, c.s, vir, pres ? Math.sign(pres.voie - q.voie) : Math.abs(q.d - e.distance) < 3 ? Math.sign(0.9 - q.voie) : 0, dtA);
       c.roueAv.rotation.x = -c.angRoue; c.roueAr.rotation.x = -c.angRoue;
       posChemin(dd, _pi);
       const h = cap(dd), y = alt3d(dd) + rampeH(dd), pt = Math.atan((alt3d(dd + 3) - alt3d(dd - 3) + rampeH(dd + 3) - rampeH(dd - 3)) / 6);   // (v87) les coéquipiers aussi sont sur la rampe
@@ -4061,6 +4062,7 @@ function jeterCoureur(c) {
      pct = pente en %, et.maxi = secondes debout avant de se rasseoir (hors sprint). Renvoie 0 (assis) à 1 (debout), lever en 0,9 s. */
   const etatDanseuse = (maxi) => ({ debout: false, k: 0, attente: 0, tenu: 0, repos: 0, maxi });
   function danseuse(et, ratio, pct, cad, vit, dt) {
+    if (!(dt > 0)) return et.k * et.k * (3 - 2 * et.k);      // pause : on garde la position
     const roule = vit > 1 && cad > 30;
     const sprint = roule && ratio >= (et.debout ? 1.25 : 1.5);
     const cote = roule && (et.debout ? pct >= 4 && ratio >= (pct >= 8 ? 0.78 : 0.92) && cad <= 100
@@ -4094,6 +4096,7 @@ function jeterCoureur(c) {
      dure, sauf au sprint et quand on se lève. et.h / et.b = part de chaque position (0 à 1, un demi-seconde pour changer). */
   const etatMains = () => ({ pos: 0, attente: 0, tenu: 9, h: 0, b: 0, lent: 0.8 + 0.6 * Math.random() });
   function choisirMains(et, ratio, pct, v, debout, groupe, dt) {
+    if (!(dt > 0)) return et;
     const sprint = ratio >= 1.5 && v > 3;
     let veut = 0;
     if (sprint || (pct <= -3 && v > 10) || v >= (et.pos === 2 ? 11.5 : 12.8) || (pct < 3 && v > 8 && ratio >= (et.pos === 2 ? 1 : 1.1))) veut = 2;
@@ -4116,6 +4119,7 @@ function jeterCoureur(c) {
   const etatAllure = () => ({ sueur: 0, souffle: null, phase: 6.283 * Math.random(), attente: 4 + 10 * Math.random(), geste: null, yaw: 0, bas: 0, cale: 0, neuf: true, libre: 0, arret: 0, pose: false, pied: 0, sp: 0, fat: 0, dette: 0, usure: 0 });
   // renvoie le nouvel angle des manivelles ; fatigue : donnée pour un coureur virtuel, sinon calculée d'après l'effort (ratio = puissance / FTP)
   function suivreAllure(et, ang, cad, vit, ratio, vir, rampe, dt, fatigue) {
+    if (!(dt > 0)) return ang;      // pause : ni roue libre, ni pied à terre
     const arrete = !(cad > 0) && vit < 0.6 && !rampe;
     et.vit = vit;
     if (et.neuf) { et.neuf = false; if (arrete) { et.pose = true; et.pied = 1; et.arret = 1; et.libre = 1; ang = ANG_ARRET; } else if (rampe) ang = ANG_ARRET; }
@@ -4147,6 +4151,7 @@ function jeterCoureur(c) {
      petit geste : coup d'œil au compteur, regard sur le côté (vers le voisin s'il y en a un), recul ou avancée sur la selle.
      coeur = fréquence cardiaque / maximale (0 si inconnue) ; libre : pas de geste en plein sprint, très fatigué, debout ou en virage. */
   function suivreVie(et, ratio, coeur, vit, debout, vir, voisin, dt) {
+    if (!(dt > 0)) return et;
     const cible = coeur > 0 ? doux01((coeur - 0.5) / 0.4) : doux01((ratio - 0.35) / 0.85);
     if (et.souffle === null) et.souffle = cible;
     else et.souffle += (cible - et.souffle) * (1 - Math.exp(-dt / (coeur > 0 ? 3 : cible > et.souffle ? 15 : 35)));
@@ -7075,6 +7080,8 @@ function jeterCoureur(c) {
     if (performance.now() - derniereImage3D > 300) { angleMan += 0.04; angleRoue += 0.09; animerCycliste(0, 0.4, performance.now() / 1000); }
     visibiliteCorps(false);
     if (corps.modeleH) { corps.modeleH.matCorps.userData.u.uSansTete.value = 0; corps.modeleH.mats[7].visible = corps.modeleH.mats[8].visible = true; corps.modeleH.visage.mesh.visible = true; }
+    const penchX = cycliste.rotation.x, penchZ = cycliste.rotation.z, ombreZ = monContact ? monContact.rotation.z : 0;      // vélo à plat dans l'aperçu, même après un arrêt pied à terre ou en côte
+    cycliste.rotation.x = cycliste.rotation.z = 0; if (monContact) monContact.rotation.z = 0;
     cycliste.updateMatrixWorld(true);
     const loc = (x, y, z) => cycliste.localToWorld(new T.Vector3(x, y, z));
     const ta = Math.tan(camApercu.fov * Math.PI / 360), rr = 1.08 * Math.max(0.82 / ta, 0.8 / (ta * camApercu.aspect));   // cadre le coureur et le vélo en entier
@@ -7097,6 +7104,7 @@ function jeterCoureur(c) {
     rendApercu.render(scene, camApercu);
     R.uRimC.value.copy(rimC); R.uRimS.value.copy(rimS); R.uRimK.value = rimBase;
     scene.fog = fog; scene.environment = env;
+    cycliste.rotation.x = penchX; cycliste.rotation.z = penchZ; if (monContact) monContact.rotation.z = ombreZ;
     return true;
   }
 
@@ -7228,7 +7236,7 @@ function jeterCoureur(c) {
     const dt = Math.min(Math.max(e.dt || 0.016, 0.001), 0.1);
     temps += dt;
     uVeg.uTemps.value = temps; Effets3D.air.uAirT.value = temps % 3600;
-    if (Math.abs(e.distance - dVisible) > 40) { dVisible = e.distance; monAllure = null; }      // saut : nouvelle sortie, retour au départ
+    if (Math.abs(e.distance - dVisible) > 40) { if (e.distance < dVisible) monAllure = null; dVisible = e.distance; }      // saut en arrière : nouvelle sortie (en avant : fenêtre restée cachée)
     else dVisible += (e.distance - dVisible) * (1 - Math.exp(-dt * 18));
     const d = dVisible;
     const base = Math.floor(d / PAS);
@@ -7258,9 +7266,10 @@ function jeterCoureur(c) {
     const pente = Math.atan((alt3d(da + 3) - alt3d(da - 3) + rampeH(da + 3) - rampeH(da - 3)) / 6);
     cycliste.position.set(_p[0] + Math.cos(h) * u, y, _p[1] + Math.sin(h) * u);
     // léger balancement du vélo en rythme du pédalage, plus fort quand l'effort monte
-    suivreVirage(monVirage, da, vit, dt);
+    const dtA = e.fige ? 0 : dt;      // sortie ou « Revoir » en pause : les postures ne bougent plus
+    suivreVirage(monVirage, da, vit, dtA);
     if (!monAllure) monAllure = etatAllure();
-    angleMan = suivreAllure(monAllure, angleMan, cad, vit, ratio, monVirage, rampeH(da) > 0.01, dt);
+    angleMan = suivreAllure(monAllure, angleMan, cad, vit, ratio, monVirage, rampeH(da) > 0.01, dtA);
     if (VUES[vue] && VUES[vue].torse) { monAllure.pose = false; monAllure.pied = 0; }      // vue guidon : pas de pied à terre (la caméra se retrouvait dans le buste)
     const roulis = (cad > 0 ? balancementVelo(angleMan, stand, effort) : 0) + monVirage.r + PENCHE_ARRET * doux01(monAllure.pied);
     cycliste.rotation.set(pente, -h, roulis);
@@ -7273,11 +7282,11 @@ function jeterCoureur(c) {
     try { majPortiques(d); } catch (err) { /* idem pour les portiques des segments */ }
     const pctPente = Math.tan(pente) * 100;
     if (!maDanseuse) maDanseuse = etatDanseuse(20);
-    stand = danseuse(maDanseuse, ratio, pctPente, cad, vit, dt);
+    stand = danseuse(maDanseuse, ratio, pctPente, cad, vit, dtA);
     if (!mesMains) { mesMains = etatMains(); mesMains.lent = 1; }
-    choisirMains(mesMains, ratio, pctPente, vit, stand > 0.2, !!(e.peloton && e.peloton.some((q) => q && Math.abs(q.d - e.distance) < 8)), dt);
-    const aCote = e.peloton && e.peloton.find((q) => q && Math.abs(q.d - e.distance) < 3);
-    suivreVie(monAllure, ratio, e.coeur || 0, vit, stand, monVirage, aCote ? Math.sign(aCote.voie - u) : 0, dt);
+    choisirMains(mesMains, ratio, pctPente, vit, stand > 0.2, !!(e.peloton && e.peloton.some((q) => q && !q.fantome && Math.abs(q.d - e.distance) < 8)), dtA);
+    const aCote = e.peloton && e.peloton.find((q) => q && !q.fantome && Math.abs(q.d - e.distance) < 3);
+    suivreVie(monAllure, ratio, e.coeur || 0, vit, stand, monVirage, aCote ? Math.sign(aCote.voie - u) : 0, dtA);
     animerCycliste(stand, effort, temps, monVirage, mesMains, monAllure);
     majPoussiere(dt, vit, effort, stand, cycliste.position.x, cycliste.position.y, cycliste.position.z, h);
 

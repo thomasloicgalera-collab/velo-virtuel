@@ -601,12 +601,12 @@ function donnees3D(t) {
     clm: !!r.clm, grp: r.grp || 0, velo: r.velo, roues: r.roues })) : [];
   if ($("fantome-pr").checked) {
     const g = distFantome();
-    if (g !== null) { l.push({ d: g + (roule ? tours.vFant * dt : 0), v: roule ? Math.max(0, tours.vFant) : 0, cad: roule ? 85 : 0, voie: 1.25, ratio: 0.7, pente: penteA(g) / 100 }); }
+    if (g !== null) { l.push({ d: g + (roule ? tours.vFant * dt : 0), v: roule ? Math.max(0, tours.vFant) : 0, cad: roule ? 85 : 0, voie: 1.25, ratio: 0.7, pente: penteA(g) / 100, fantome: true }); }
     else l.push(null);
   }
   if ($("fantome-seg").checked) {
     const f = typeof Progression !== "undefined" ? Progression.fantome() : null;
-    l.push(f ? { d: f.d + (roule ? f.v * dt : 0), v: roule ? f.v : 0, cad: roule && f.v > 0 ? 85 : 0, voie: 1.6, ratio: 0.8, pente: penteA(f.d) / 100 } : null);
+    l.push(f ? { d: f.d + (roule ? f.v * dt : 0), v: roule ? f.v : 0, cad: roule && f.v > 0 ? 85 : 0, voie: 1.6, ratio: 0.8, pente: penteA(f.d) / 100, fantome: true } : null);
   }
   if (typeof Groupe !== "undefined") l.push(...Groupe.donnees3D());   // (v71) même ordre que dans envoyerPeloton3D
   return l.length ? l : null;
@@ -904,6 +904,8 @@ function boucle3D() {
       vitesse: rp ? rp.v : balade.enCours ? balade.vitesse : 0, cadence: rp ? rp.c : balade.enCours ? balade.cadence : 0,
       ratio: rp ? rp.ratio : balade.enCours ? (balade.ratio || 0) : 0,
       coeur: ((rp ? rp.fc : fcActuelle()) || 0) / fcmax(),      // respiration de l'avatar
+      // pause demandée en plein élan (pas une pause automatique ni l'arrivée), ou « Revoir » en pause : l'image reste figée
+      fige: rp ? rp.fige : !balade.enCours && !balade.auto && balade.temps > 0 && balade.vitesse > 0.6 && (route.boucle || balade.distance < route.longueur),
       peloton: rp ? rp.peloton : donnees3D(t)
     });
     Perf.image(dt * 1000);                                // (v99) régulateur de performance

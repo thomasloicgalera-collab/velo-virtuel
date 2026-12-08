@@ -197,7 +197,8 @@ const Groupe = (function () {
     const t = performance.now();
     return surMonMonde().map((a, i) => {
       const d = a.d + a.v * Math.min((t - a.t) / 1000, 1);    // entre deux messages, on le fait avancer à sa dernière vitesse
-      return { d, v: a.v, cad: a.cad, voie: VOIES[i % VOIES.length], ratio: a.ratio, pente: penteA(d) / 100, velo: a.velo, roues: a.roues, clm: a.clm, grp: 0 };
+      const cad = a.cad > 0 ? a.cad : a.v > 0.5 && a.ratio > 0.05 ? 62 + 28 * Math.min(a.ratio, 1.6) : 0;      // sans capteur de cadence : estimée, comme pour toi
+      return { d, v: a.v, cad, voie: VOIES[i % VOIES.length], ratio: a.ratio, pente: penteA(d) / 100, velo: a.velo, roues: a.roues, clm: a.clm, grp: 0 };
     });
   }
   // aspiration derrière un ami (même calcul que derrière les coureurs virtuels ; on ne choisit pas son couloir, donc on le compte dans ta roue)

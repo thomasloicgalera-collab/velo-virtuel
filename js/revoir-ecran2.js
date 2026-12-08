@@ -57,7 +57,7 @@ const Revoir = (function () {
     if (!R.glisse) $("revoir-pos").value = String(Math.round(R.t / (n - 1) * 1000));
     const txt = formatDuree(R.t) + " / " + formatDuree(n - 1);
     if ($("revoir-t").textContent !== txt) $("revoir-t").textContent = txt;
-    return { d: balade.distance, v: R.pause ? 0 : v, c: R.pause ? 0 : a.c, ratio: R.pause ? 0 : balade.ratio, fc: a.hr, peloton };
+    return { d: balade.distance, v: R.pause ? 0 : v, c: R.pause ? 0 : a.c, ratio: R.pause ? 0 : balade.ratio, fc: a.hr, fige: R.pause, peloton };
   }
   // les autres coureurs : décrits au début (monde 3D), placés à chaque image
   const liste3D = () => (R.res && R.res.peloton ? R.res.peloton.map((c) => ({ couleur: c.couleur, ampleur: (Peloton.TYPES.find((t) => t.id === c.id) || { ampleur: 1 }).ampleur, nom: c.nom, id: c.id, femme: c.femme, look: c.look })) : []);
