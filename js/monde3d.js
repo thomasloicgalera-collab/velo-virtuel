@@ -2221,7 +2221,9 @@ const Monde3D = (function () {
   const corps = {};
   let matMaillot = null, matPeau = null, matCheveux = null, matBas = null, matAccent = null, matBlanc = null, genre = "homme";
   const apparence = { peau: 0xe0ac82, cheveux: 0x3b2a1e, bas: 0x1c1f26, chaussettes: 0xf2f4f6, yeux: "marron", basStyle: "cuissard", coiffure: "court", barbe: "aucune", casque: false, lunettes: false, realiste: true };
-  let stand = 0;
+  let stand = 0, maDanseuse = null, monContact = null;
+  const monVirage = { r: 0, regard: 0 };
+  let mesMains = null, monAllure = null;
 
   function tube(rayon, mat, effile, cotes) { return new T.Mesh(new T.CylinderGeometry(rayon * (effile || 1), rayon, 1, cotes || 8), mat); }
   function placerTube(m, ax, ay, az, bx, by, bz) {
@@ -2257,6 +2259,72 @@ const Monde3D = (function () {
   let ModeleH = null, ModeleF = null;
   // corps réaliste disponible pour le genre choisi (homme ou femme MakeHuman) ; sinon, les formes simples
   const corpsReel = () => !!corps.modeleH && (genre === "homme" || !!ModeleF);
+  /* Le tissu tendu ne suit pas chaque creux du corps : sous le maillot et le cuissard, la forme au repos est lissée une fois au chargement.
+     Les creux (raie des fesses, sillon du dos, nombril, entre les pectoraux) sont comblés ; à la poitrine les pointes sont aussi adoucies.
+     Les sommets dédoublés aux coutures de la texture sont réunis par leur position, sinon la surface se fendrait. */
+  function lisserTenue(p, nor0, G1, tri, nTri, z, J) {
+    const NV = p.length / 3, id = new Int32Array(NV), un = new Map(), rep = [];
+    for (let i = 0; i < NV; i++) {
+      const cle = p[3 * i].toFixed(4) + "," + p[3 * i + 1].toFixed(4) + "," + p[3 * i + 2].toFixed(4);
+      let k = un.get(cle);
+      if (k === undefined) { k = rep.length; un.set(cle, k); rep.push(i); }
+      id[i] = k;
+    }
+    const n = rep.length, q = new Float32Array(n * 3), w = new Float32Array(n), pointe = new Float32Array(n), vois = [];
+    const doux = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    for (let k = 0; k < n; k++) {
+      const i = rep[k], x = p[3 * i], y = p[3 * i + 1], zz = p[3 * i + 2];
+      for (let c = 0; c < 3; c++) q[3 * k + c] = p[3 * i + c];
+      vois.push(new Set());
+      if (![0, 1, 8, 9].includes(G1[i])) continue;
+      const habille = Math.max(z[4 * i], z[4 * i + 1]) / 1000;
+      w[k] = doux(0.004, 0.03, habille)
+        * doux(J.H[1] - 0.075, J.H[1] - 0.02, y)                                              // pas entre les cuisses
+        * (1 - doux(0.15, 0.19, Math.abs(x)) * doux(J.P[1] + 0.15, J.P[1] + 0.22, y));         // ni sous les bras
+      pointe[k] = w[k] * doux(J.S[1] - 0.2, J.S[1] - 0.15, y) * (1 - doux(J.S[1] - 0.06, J.S[1] - 0.01, y)) * (1 - doux(J.N[2] - 0.05, J.N[2] - 0.01, zz));
+    }
+    for (let t = 0; t < nTri; t++) {
+      const a = id[tri[3 * t]], b = id[tri[3 * t + 1]], c = id[tri[3 * t + 2]];
+      vois[a].add(b).add(c); vois[b].add(a).add(c); vois[c].add(a).add(b);
+    }
+    const normales = () => {
+      const N = new Float32Array(n * 3);
+      for (let t = 0; t < nTri; t++) {
+        const a = id[tri[3 * t]] * 3, b = id[tri[3 * t + 1]] * 3, c = id[tri[3 * t + 2]] * 3;
+        const ux = q[b] - q[a], uy = q[b + 1] - q[a + 1], uz = q[b + 2] - q[a + 2], vx = q[c] - q[a], vy = q[c + 1] - q[a + 1], vz = q[c + 2] - q[a + 2];
+        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        for (const o of [a, b, c]) { N[o] += nx; N[o + 1] += ny; N[o + 2] += nz; }
+      }
+      for (let o = 0; o < n * 3; o += 3) { const l = Math.hypot(N[o], N[o + 1], N[o + 2]) || 1; N[o] /= l; N[o + 1] /= l; N[o + 2] /= l; }
+      return N;
+    };
+    const liste = [];
+    for (let k = 0; k < n; k++) if (w[k] > 0.001 && vois[k].size) liste.push(k);
+    let N = normales();
+    for (let it = 0; it < 60; it++) {
+      if (it % 12 === 11) N = normales();
+      const nq = q.slice();
+      for (const k of liste) {
+        const o = 3 * k;
+        let mx = 0, my = 0, mz = 0;
+        for (const j of vois[k]) { mx += q[3 * j]; my += q[3 * j + 1]; mz += q[3 * j + 2]; }
+        const dx = mx / vois[k].size - q[o], dy = my / vois[k].size - q[o + 1], dz = mz / vois[k].size - q[o + 2];
+        const dehors = dx * N[o] + dy * N[o + 1] + dz * N[o + 2];
+        const f = dehors > 0 ? 0.8 * w[k] : (it < 40 ? 0.75 * pointe[k] : 0);
+        nq[o] += f * dx; nq[o + 1] += f * dy; nq[o + 2] += f * dz;
+      }
+      q.set(nq);
+    }
+    N = normales();
+    for (let i = 0; i < NV; i++) {
+      const k = id[i], f = Math.min(1, w[k] * 2);
+      if (f <= 0.002) continue;
+      let l = 0;
+      const m = [0, 0, 0];
+      for (let c = 0; c < 3; c++) { p[3 * i + c] = q[3 * k + c]; m[c] = (1 - f) * nor0[3 * i + c] / 127 + f * N[3 * k + c]; l += m[c] * m[c]; }
+      for (let c = 0; c < 3; c++) nor0[3 * i + c] = Math.round(127 * m[c] / (Math.sqrt(l) || 1));
+    }
+  }
   function fabriquerModele(DATA, ech) {
     const dec = (b, Arr) => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new Arr(u.buffer); };
     const NV = DATA.N;
@@ -2267,6 +2335,20 @@ const Monde3D = (function () {
       const d = DATA[g], q = dec(d.p, Int16Array), p = new Float32Array(NV * 3);
       for (let i = 0; i < NV * 3; i++) p[i] = q[i] * ech;
       sets[g] = { p, tri: dec(d.tri, Uint16Array), counts: d.counts, j: d.j };
+      if (DATA.z) {
+        lisserTenue(p, nor0, G1, sets[g].tri, d.counts[0], dec(DATA.z, Int16Array), d.j);
+        const y = d.j.P[1] + 0.075, but = [[0, y, 1], [0, y - 0.022, -1], [-1, y, 0], [1, y, 0]], rep = [0, 0, 0, 0];
+        but.forEach((b, k) => {                       // le sommet du buste le plus loin dans la direction voulue, à la bonne hauteur
+          let mieux = -1e9;
+          for (let i = 0; i < NV; i++) {
+            if (G1[i] > 1) continue;
+            const x = p[3 * i], zz = p[3 * i + 2];
+            const note = (k === 0 ? -zz - 4 * Math.abs(x) : k === 1 ? zz - 4 * Math.abs(x) : b[0] * x) - 6 * Math.abs(p[3 * i + 1] - b[1]);
+            if (note > mieux) { mieux = note; rep[k] = i; }
+          }
+        });
+        sets[g].ceint = rep;
+      }
     }
     const mat = new Float32Array(15 * 9), rot = new Float32Array(15 * 9), pb = new Float32Array(15 * 3), pn = new Float32Array(15 * 3);   // 15 os (le 15e : la tête du nouveau corps)
     const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -2300,14 +2382,25 @@ const Monde3D = (function () {
       const J = sets[p.genre].j, g = p.g;
       const P = J.P, T0 = J.T || [0, 1.335, 0.0];
       const a = unit(sub(T0, P)), bv = sub(p.N2, p.P2), b = unit(bv), st = len(bv) / len(sub(T0, P));
-      const Rt = arc(a, b), Rp = arc(a, b, p.bassin || 0.55);   // bassin : part de la bascule du buste qu’il suit (moins = dos plus cambré)
+      const Rt = p.torsion ? mm(rotAxe(b, p.torsion), arc(a, b)) : arc(a, b), Rp = arc(a, b, p.bassin || 0.55);   // bassin : part de la bascule du buste qu’il suit (moins = dos plus cambré)
       const At = etire(Rt, a, g, st), Ap = Rp.map((x) => x * g);
+      // jamais plus haut que la jambe ne le permet : sinon, debout, le pied quittait la pédale en bas du tour
+      let trop = 0;
+      for (let k = 0; k < 2; k++) {
+        const H = k ? J.H : [-J.H[0], J.H[1], J.H[2]], K = k ? J.K : [-J.K[0], J.K[1], J.K[2]], A = k ? J.A : [-J.A[0], J.A[1], J.A[2]];
+        const h = add(p.P2, appl(Ap, sub(H, P))), c = p.cheville[k], max = 0.996 * g * (len(sub(K, H)) + len(sub(A, K)));
+        const reste = max * max - (h[0] - c[0]) * (h[0] - c[0]) - (h[2] - c[2]) * (h[2] - c[2]);
+        trop = Math.max(trop, h[1] - c[1] - Math.sqrt(Math.max(0, reste)));
+      }
+      if (trop > 0) { p.P2 = [p.P2[0], p.P2[1] - trop, p.P2[2]]; p.N2 = [p.N2[0], p.N2[1] - trop, p.N2[2]]; }
       regler(1, At, Rt, P, p.P2);
       regler(0, Ap, Rp, P, p.P2);
       // tête (nouveau corps) : posée sur le cou, redressée pour regarder la route malgré le buste penché
       let tete = null;
       if (J.Ht) {
-        const Rh = arc(unit(sub(J.Ht, J.N)), unit(p.teteDir || [0, 0.93, -0.37]));
+        const haut = unit(p.teteDir || [0, 0.93, -0.37]);
+        let Rh = arc(unit(sub(J.Ht, J.N)), haut);
+        if (p.regard) Rh = mm(rotAxe(haut, -p.regard), Rh);
         regler(14, Rh.map((x) => x * g), Rh, J.N, p.N2);
         tete = { R: Rh, pos: (v) => add(p.N2, appl(Rh.map((x) => x * g), sub(v, J.N))) };
       }
@@ -2380,11 +2473,11 @@ const Monde3D = (function () {
     corpsPrepares = true;
   // corps d'homme réaliste (MakeHuman, domaine public) : js/modele-homme.js
   try {
-    if (typeof MODELE_H !== "undefined") ModeleH = fabriquerModele({ N: MODELE_H.N, n: MODELE_H.n, g1: MODELE_H.g1, g2: MODELE_H.g2, w: MODELE_H.w, homme: { p: MODELE_H.p, tri: MODELE_H.tri, counts: MODELE_H.counts, j: MODELE_H.j } }, MODELE_H.e);
+    if (typeof MODELE_H !== "undefined") ModeleH = fabriquerModele({ z: MODELE_H.z, N: MODELE_H.N, n: MODELE_H.n, g1: MODELE_H.g1, g2: MODELE_H.g2, w: MODELE_H.w, homme: { p: MODELE_H.p, tri: MODELE_H.tri, counts: MODELE_H.counts, j: MODELE_H.j } }, MODELE_H.e);
   } catch (e) { ModeleH = null; console.warn("corps d'homme indisponible", e); }
   // corps de femme réaliste : même maillage que l'homme (triangles, poids, zones) avec sa propre forme : js/modele-femme.js
   try {
-    if (ModeleH && typeof MODELE_F !== "undefined") ModeleF = fabriquerModele({ N: MODELE_F.N, n: MODELE_F.n, g1: MODELE_H.g1, g2: MODELE_H.g2, w: MODELE_H.w, femme: { p: MODELE_F.p, tri: MODELE_H.tri, counts: MODELE_H.counts, j: MODELE_F.j } }, MODELE_F.e);
+    if (ModeleH && typeof MODELE_F !== "undefined") ModeleF = fabriquerModele({ z: MODELE_H.z, N: MODELE_F.N, n: MODELE_F.n, g1: MODELE_H.g1, g2: MODELE_H.g2, w: MODELE_H.w, femme: { p: MODELE_F.p, tri: MODELE_H.tri, counts: MODELE_H.counts, j: MODELE_F.j } }, MODELE_F.e);
   } catch (e) { ModeleF = null; console.warn("corps de femme indisponible", e); }
   }
   // textures des corps réalistes (js/textures-corps.js) : détails de la peau MakeHuman, ombres douces calculées par Blender, yeux, cils, sourcils
@@ -2446,6 +2539,110 @@ const Monde3D = (function () {
     return m;
   }
   // coul (coureurs virtuels) : couleurs propres { peau, maillot, bas, chaussette, cheveux } ; sinon celles de l'avatar
+  /* ---------- Muscles et peau ----------
+     Le relief (en mètres) est calculé d'après la place du point au repos, repérée le long de chaque membre : t = 0 à 1 d'une
+     articulation à la suivante, a = angle autour du membre (0 devant, +1,57 côté extérieur, 3,14 derrière, -1,57 côté intérieur).
+     Quadriceps et mollets se contractent pendant la poussée de leur jambe. Aucune texture ni fichier en plus. */
+  const GLSL_MUSCLES = [
+    "uniform vec3 uJH, uJK, uJA, uJS, uJE, uJW;", "uniform vec4 uMus;", "uniform float uMusK;",
+    "float bosse(float t, float a, float t0, float a0, float st, float sa) {",
+    "  float da = atan(sin(a - a0), cos(a - a0)) / sa, dt = (t - t0) / st;", "  return exp(-dt * dt - da * da);", "}",
+    "vec3 repereMembre(vec3 q, vec3 A, vec3 B) {",          // t le long du membre, angle, distance à l'axe
+    "  vec3 d = B - A; float t = dot(q - A, d) / dot(d, d); vec3 r = q - A - d * t;",
+    "  return vec3(t, atan(r.x, -r.z + 0.00001), length(r));", "}",
+    "float muscles(vec3 b) {",
+    "  if (uMusK < 0.01 || b.y > 1.5) return 0.0;",
+    "  vec3 q = vec3(abs(b.x), b.y, b.z);",
+    "  float quad = b.x < 0.0 ? uMus.x : uMus.y, mol = b.x < 0.0 ? uMus.z : uMus.w, h = 0.0;",
+    "  vec3 c = repereMembre(q, uJH, uJK);",                                                       // cuisse
+    "  if (c.x > 0.12 && c.x < 1.04 && c.z < 0.13) {",
+    "    float v = 0.0075 * bosse(c.x, c.y, 0.58, 1.25, 0.22, 0.65) + 0.0100 * bosse(c.x, c.y, 0.82, -0.75, 0.10, 0.50)",     // vaste externe, vaste interne
+    "      + 0.0060 * bosse(c.x, c.y, 0.45, 0.05, 0.22, 0.42) - 0.0045 * bosse(c.x, c.y, 0.62, 0.62, 0.24, 0.17)",            // droit antérieur, sillon
+    "      - 0.0030 * bosse(c.x, c.y, 0.70, -0.30, 0.16, 0.16) + 0.0050 * bosse(c.x, c.y, 0.50, 2.75, 0.24, 0.40)",
+    "      + 0.0045 * bosse(c.x, c.y, 0.55, -2.65, 0.24, 0.40) - 0.0030 * bosse(c.x, c.y, 0.70, 3.14, 0.22, 0.16);",          // ischios
+    "    h += v * quad * smoothstep(0.12, 0.3, c.x) * (1.0 - smoothstep(0.92, 1.04, c.x)) * (1.0 - smoothstep(0.1, 0.13, c.z));",
+    "  }",
+    "  c = repereMembre(q, uJK, uJA);",                                                            // jambe
+    "  if (c.x > 0.02 && c.x < 1.0 && c.z < 0.095) {",
+    "    float v = 0.0115 * bosse(c.x, c.y, 0.27, -2.55, 0.13, 0.50) + 0.0095 * bosse(c.x, c.y, 0.23, 2.50, 0.11, 0.48)",      // jumeaux
+    "      - 0.0050 * bosse(c.x, c.y, 0.30, 3.14, 0.15, 0.15) - 0.0030 * bosse(c.x, c.y, 0.47, 3.14, 0.07, 0.75)",
+    "      + 0.0040 * bosse(c.x, c.y, 0.30, 0.65, 0.18, 0.32) - 0.0030 * bosse(c.x, c.y, 0.40, 1.15, 0.22, 0.17)",             // jambier, sillon
+    "      + 0.0035 * bosse(c.x, c.y, 0.80, 3.14, 0.16, 0.17) - 0.0022 * (bosse(c.x, c.y, 0.84, 2.45, 0.12, 0.25) + bosse(c.x, c.y, 0.84, -2.45, 0.12, 0.25));",   // tendon d'Achille
+    "    h += v * mol * smoothstep(0.02, 0.1, c.x) * (1.0 - smoothstep(0.9, 1.0, c.x)) * (1.0 - smoothstep(0.07, 0.095, c.z));",
+    "  }",
+    "  c = repereMembre(q, uJS, uJE);",                                                            // bras
+    "  if (c.x > 0.0 && c.x < 1.0 && c.z < 0.085 && q.x > 0.16) {",
+    "    h += 0.6 * (0.0045 * bosse(c.x, c.y, 0.18, 1.57, 0.17, 0.9) + 0.0035 * bosse(c.x, c.y, 0.58, 2.8, 0.18, 0.7)",
+    "      + 0.0030 * bosse(c.x, c.y, 0.62, 0.0, 0.18, 0.7) - 0.0025 * bosse(c.x, c.y, 0.40, 1.9, 0.20, 0.22))",
+    "      * smoothstep(0.0, 0.18, c.x) * (1.0 - smoothstep(0.75, 1.0, c.x)) * (1.0 - smoothstep(0.06, 0.085, c.z)) * smoothstep(0.16, 0.21, q.x);",
+    "  }",
+    "  c = repereMembre(q, uJE, uJW);",                                                            // avant-bras
+    "  if (c.x > 0.0 && c.x < 0.9 && c.z < 0.065 && q.x > 0.3) {",
+    "    h += 0.6 * (0.0045 * bosse(c.x, c.y, 0.20, 1.0, 0.16, 0.8) + 0.0030 * bosse(c.x, c.y, 0.28, -2.0, 0.18, 0.7)",
+    "      - 0.0022 * bosse(c.x, c.y, 0.35, 2.3, 0.22, 0.25))",
+    "      * smoothstep(0.0, 0.18, c.x) * (1.0 - smoothstep(0.65, 0.9, c.x)) * (1.0 - smoothstep(0.045, 0.065, c.z)) * smoothstep(0.3, 0.35, q.x);",
+    "  }",
+    "  return h * uMusK;", "}", ""].join("\n");
+  // règle les muscles, la sueur et la rougeur d'un corps (u = réglages de sa tenue)
+  // plis du tissu, poches du dos et coutures, dans la pose de repos (x : de côté ; y : hauteur ; z : négatif devant) ; relief en mètres
+  const GLSL_TENUE = [
+    "uniform float uTaille, uPlis;",
+    "uniform vec3 uJN;",
+    "uniform vec2 uPli;",                                                    // jambe gauche et droite relevées (0 à 1)
+    "float trait(float d, float l) { return 1.0 - smoothstep(0.5 * l, l, abs(d)); }",
+    "float plis(vec3 b, out float couture) {",
+    "  couture = 0.0;",
+    "  if (uPlis <= 0.0) return 0.0;",
+    "  float ax = abs(b.x), h = b.y - uTaille, devant = 1.0 - smoothstep(uJN.z - 0.04, uJN.z + 0.02, b.z), dos = smoothstep(uJN.z, uJN.z + 0.05, b.z), r = 0.0;",
+    // ventre : le maillot se plisse quand le buste est penché
+    "  float ventre = devant * smoothstep(0.0, 0.03, h) * (1.0 - smoothstep(0.1, 0.17, h)) * (1.0 - smoothstep(0.09, 0.15, ax));",
+    "  r += ventre * 0.0021 * sin((h + 1.6 * ax * ax + 0.007 * sin(b.x * 41.0)) * 150.0);",
+    // aisselles : plis qui partent de sous le bras
+    "  vec2 a = vec2(ax - uJS.x * 0.86, b.y - (uJS.y - 0.075));",
+    "  float da = length(a);",
+    "  r += 0.0008 * sin(atan(a.y, a.x) * 9.0 + 120.0 * da) * smoothstep(0.015, 0.04, da) * (1.0 - smoothstep(0.05, 0.1, da)) * (1.0 - smoothstep(0.0, 0.04, a.y));",
+    // creux des hanches : le cuissard et le bas du maillot se plissent quand la cuisse remonte
+    "  float flexion = b.x < 0.0 ? uPli.x : uPli.y;",
+    "  vec2 c = vec2(ax - uJH.x * 1.05, b.y - (uJH.y + 0.02));",
+    "  float hanche = (1.0 - smoothstep(0.05, 0.12, length(c))) * (1.0 - smoothstep(uJH.z - 0.02, uJH.z + 0.03, b.z));",
+    "  r += hanche * (0.0008 + 0.0024 * flexion) * sin((c.y - 0.55 * c.x) * 190.0);",
+    // trois poches dans le bas du dos
+    "  float poche = dos * (1.0 - smoothstep(0.135, 0.15, ax)) * step(0.0, h);",
+    "  float bord = 0.135 - 0.25 * ax * ax;",
+    "  r += poche * (0.0016 * smoothstep(bord + 0.002, bord - 0.006, h) * smoothstep(0.015, 0.035, h) - 0.0012 * trait(h - bord, 0.006));",
+    "  couture = poche * max(trait(h - bord, 0.0035), trait(ax - 0.052, 0.003) * step(h, bord));",
+    // coutures : emmanchures raglan et panneaux des côtés du cuissard
+    "  couture = max(couture, 0.55 * trait((b.y - uJS.y) - 0.85 * (ax - uJS.x), 0.0032) * step(uJS.x * 0.36, ax) * (1.0 - step(uJS.x * 1.02, ax)) * step(uJS.y - 0.12, b.y));",
+    "  couture = max(couture, trait(b.z - mix(uJH.z, uJK.z, clamp((uJH.y - b.y) / max(0.05, uJH.y - uJK.y), 0.0, 1.0)) - 0.012, 0.0032) * smoothstep(uJH.x, uJH.x + 0.03, ax) * step(b.y, uTaille - 0.02) * step(uJK.y + 0.05, b.y));",
+    "  r -= 0.0006 * couture;",
+    "  return r * uPlis;",
+    "}", ""
+  ].join("\n");
+  // la ceinture est un plan tendu entre les quatre repères posés : un trait net, même quand la peau des hanches se plie
+  function reglerCeinture(u, M, g, pos) {
+    const r = M.sets[g].ceint;
+    if (!r) return;
+    const [f, d, a, b] = r.map((i) => 3 * i);
+    const lx = pos[b] - pos[a], ly = pos[b + 1] - pos[a + 1], lz = pos[b + 2] - pos[a + 2];
+    const vx = pos[d] - pos[f], vy = pos[d + 1] - pos[f + 1], vz = pos[d + 2] - pos[f + 2];
+    u.uCeintN.value.set(ly * vz - lz * vy, lz * vx - lx * vz, lx * vy - ly * vx).normalize();
+    if (u.uCeintN.value.y < 0) u.uCeintN.value.negate();
+    u.uCeintP.value.set((pos[f] + pos[d]) / 2, (pos[f + 1] + pos[d + 1]) / 2, (pos[f + 2] + pos[d + 2]) / 2);
+  }
+  function reglerPeau(u, M, g, al, ang, eff, rouge) {
+    const J = M.sets[g].j;
+    u.uJH.value.fromArray(J.H); u.uJK.value.fromArray(J.K); u.uJA.value.fromArray(J.A);
+    u.uJS.value.fromArray(J.S); u.uJE.value.fromArray(J.E); u.uJW.value.fromArray(J.W);
+    const e = Math.min(1.2, Math.max(0, eff || 0)), quad = (a) => 0.7 + 0.55 * e * Math.max(0, Math.sin(a - 0.15)), mol = (a) => 0.7 + 0.55 * e * Math.max(0, Math.sin(a - 0.9));
+    u.uMus.value.set(quad(ang), quad(ang + Math.PI), mol(ang), mol(ang + Math.PI));
+    u.uTaille.value = M.sets[g].j.P[1] + 0.075;
+    u.uJN.value.fromArray(M.sets[g].j.N);
+    u.uPli.value.set(0.5 + 0.5 * Math.cos(ang), 0.5 - 0.5 * Math.cos(ang));
+    u.uPlis.value = perfN >= 3 ? 0 : 1;
+    u.uMusK.value = perfN >= 3 ? 0 : 2.6;      // dosage du relief (6 = culturiste)
+    u.uSueur.value = Math.max(al ? al.sueur : 0, meteoVal.pluie * 0.9);      // sueur, ou peau mouillée sous la pluie
+    u.uRouge.value = Math.min(1, Math.max(0, rouge, al ? al.sueur * 0.55 : 0));
+  }
   function matTenue(gant, coul) {
     const m = new T.MeshPhongMaterial({ color: 0xffffff, shininess: 22, specular: 0x262220 });
     const k = coul || { peau: matPeau.color, maillot: matMaillot.color, bas: matBas.color, chaussette: matBlanc.color, cheveux: matCheveux.color };
@@ -2455,7 +2652,8 @@ const Monde3D = (function () {
       uCheveux: { value: k.cheveux }, uSourcils: { value: new T.Color(0x2a1d14) }, uLevres: { value: new T.Color(0xb36a5e) },
       uEpCh: { value: 0.007 }, uFinS: { value: 0 }, uRecul: { value: 0 }, uNuque: { value: 0 }, uRase: { value: 0 }, uBarbe: { value: 0 }, uSansTete: { value: 0 },
       uTexPeau: { value: texC("peauH") }, uTexOmbre: { value: texC("ombreH") },
-      uFace: { value: new T.Vector3(1.6482, -0.1264, -0.073) }, uRouge: { value: 0 } };   // (v106) repère du visage (yeux, bouche) et joues rouges dans l'effort
+      uFace: { value: new T.Vector3(1.6482, -0.1264, -0.073) }, uRouge: { value: 0 }, uSueur: { value: 0 }, uTaille: { value: 1.03 }, uPlis: { value: 0 }, uJN: { value: new T.Vector3(0, 1.49, 0) }, uPli: { value: new T.Vector2() }, uCeintP: { value: new T.Vector3(0, 1, 0) }, uCeintN: { value: new T.Vector3(0, 1, 0) }, uMusK: { value: 0 }, uMus: { value: new T.Vector4(1, 1, 1, 1) },
+      uJH: { value: new T.Vector3() }, uJK: { value: new T.Vector3() }, uJA: { value: new T.Vector3() }, uJS: { value: new T.Vector3() }, uJE: { value: new T.Vector3() }, uJW: { value: new T.Vector3() } };   // (v106) repère du visage (yeux, bouche) et joues rouges dans l'effort
     m.userData.u = u;
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u);
@@ -2468,14 +2666,17 @@ const Monde3D = (function () {
         "  else if (uBarbe > 2.5 && uBarbe < 3.5) b = smoothstep(-e, e, c.z);\n" +
         "  else if (uBarbe > 3.5) b = smoothstep(-e, e, v.z);\n" +
         "  return b * (1.0 - smoothstep(-0.0006, 0.0012, v.x));\n" +
-        "}\n";
-      sh.vertexShader = "attribute vec4 aZone, aVisage, aChev;\nattribute float aJambe;\nattribute vec3 aBind;\nvarying vec4 vZone, vVisage, vChev;\nvarying float vJambe;\nvarying vec3 vBind;\nvarying vec2 vUvC;\n" + commun +
-        sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n  vZone = aZone; vJambe = aJambe; vVisage = aVisage; vChev = aChev; vBind = aBind; vUvC = uv;\n" +
+        "}\n" + GLSL_MUSCLES;
+      sh.vertexShader = "attribute vec4 aZone, aVisage, aChev;\nattribute float aJambe;\nattribute vec3 aBind;\nvarying vec4 vZone, vVisage, vChev;\nvarying float vJambe;\nvarying vec3 vBind;\nvarying vec2 vUvC;\nvarying vec3 vPose;\n" + commun +
+        sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n  vZone = aZone; vJambe = aJambe; vVisage = aVisage; vChev = aChev; vBind = aBind; vUvC = uv; vPose = position;\n" +
           "  float mch = uRecul > 0.5 ? 0.0 : smoothstep(-0.003, 0.006, champChev(aChev));\n" +
           "  float mb = masqueBarbe(aVisage, aChev, 0.003) * (uBarbe > 3.5 ? 0.006 : (uBarbe > 0.5 && uBarbe < 1.5 ? 0.0006 : 0.0025));\n" +
-          "  transformed += objectNormal * (mch * uEpCh + mb);");
-      sh.fragmentShader = "uniform vec3 uPeau, uMaillot, uCuissard, uGant, uChaussette, uCheveux, uSourcils, uLevres;\nuniform float uLong, uSansTete, uFinS;\nuniform sampler2D uTexPeau, uTexOmbre;\nuniform vec3 uFace;\nuniform float uRouge;\nvarying vec4 vZone, vVisage, vChev;\nvarying float vJambe;\nvarying vec3 vBind;\nvarying vec2 vUvC;\n" + commun +
+          "  transformed += objectNormal * (mch * uEpCh + mb + 0.55 * muscles(aBind));");
+      sh.fragmentShader = "uniform vec3 uPeau, uMaillot, uCuissard, uGant, uChaussette, uCheveux, uSourcils, uLevres;\nuniform float uLong, uSansTete, uFinS;\nuniform sampler2D uTexPeau, uTexOmbre;\nuniform vec3 uFace;\nuniform float uRouge, uSueur;\nvarying vec4 vZone, vVisage, vChev;\nvarying float vJambe;\nvarying vec3 vBind;\nvarying vec2 vUvC;\n" + commun + GLSL_TENUE + "varying vec3 vPose;\nuniform vec3 uCeintP, uCeintN;\n" +
         "float hash3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }\n" +
+        "float bruit3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);\n" +
+        "  return mix(mix(mix(hash3(i), hash3(i + vec3(1.0, 0.0, 0.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 0.0)), hash3(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),\n" +
+        "             mix(mix(hash3(i + vec3(0.0, 0.0, 1.0)), hash3(i + vec3(1.0, 0.0, 1.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 1.0)), hash3(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z); }\n" +
         // (v87) maillots d'équipe : motifs dessinés d'après la position du sommet dans la pose de repos (x : de côté, les manches sont à |x| > 0,17 ; y : hauteur, bas du maillot sous 1,11)
         "uniform vec3 uMaillot2, uMaillot3;\nuniform float uMotif, uKitDy, uKitSx;\n" +
         "vec3 kitMaillot() {\n" +
@@ -2491,27 +2692,35 @@ const Monde3D = (function () {
         "  return c;\n}\n" +
         // vue action cam : ni la tête, ni ce qui frôle la caméra (épaules, cou : ils formaient des triangles coupés devant l'objectif)
         sh.fragmentShader.replace("vec4 diffuseColor = vec4( diffuse, opacity );",
-          "if (uSansTete > 0.5 && (vJambe > 1.5 || length(vViewPosition) < 0.2)) discard;\n  vec3 cz = uPeau;\n  float nu = 1.0;\n  if (vJambe > 0.5 && vJambe < 1.5 && uLong > 0.5) { cz = uCuissard; nu = 0.0; }\n  if (vZone.x > 0.0) { cz = uMotif > 0.5 ? kitMaillot() : uMaillot; nu = 0.0; }\n  if (vZone.y > 0.0) { cz = uCuissard; nu = 0.0; }\n" +
+          "if (uSansTete > 0.5 && (vJambe > 1.5 || length(vViewPosition) < 0.2)) discard;\n  vec3 cz = uPeau;\n  float nu = 1.0;\n  if (vJambe > 0.5 && vJambe < 1.5 && uLong > 0.5) { cz = uCuissard; nu = 0.0; }\n  vec2 hab = vZone.xy;\n" +
+          // encolure remontée près du cou ; entre maillot et cuissard, une ceinture nette (voir reglerCeinture)
+          "  if (vBind.y > 1.3 && abs(vBind.x) < 0.12) hab.x += 0.02;\n" +
+          "  float ceinture = dot(vPose - uCeintP, uCeintN);\n" +
+          "  if (abs(vBind.x) < 0.21 && abs(vBind.y - uTaille) < 0.09 && max(hab.x, hab.y) > 0.0) hab = vec2(ceinture, -ceinture);\n" +
+          "  if (hab.x > 0.0) { cz = uMotif > 0.5 ? kitMaillot() : uMaillot; nu = 0.0; }\n  if (hab.y > 0.0) { cz = uCuissard; nu = 0.0; }\n" +
           "  if (vZone.z > 0.0) { cz = uLong > 0.5 ? uCuissard : uChaussette; nu = 0.0; }\n  if (vZone.w > 0.0) { cz = uGant; nu = 0.0; }\n" +
           // finitions : fermeture éclair du maillot, bandes au col, aux manches, au bas du cuissard et en haut des chaussettes
-          "  if (vZone.x > 0.0 && vZone.y <= 0.0) {\n" +
+          "  if (hab.x > 0.0 && hab.y <= 0.0) {\n" +
           "    if (abs(vBind.x) < 0.0035 && vBind.z < -0.04 && vBind.y > 1.02) cz = vec3(0.16, 0.17, 0.19);\n" +
-          "    if (vZone.x < 0.009) cz = (uMotif > 0.5 ? kitMaillot() : uMaillot) * 0.6;\n" +
+          "    if (hab.x < 0.009) cz = (uMotif > 0.5 ? kitMaillot() : uMaillot) * 0.6;\n" +
           "  }\n" +
-          "  if (vZone.y > 0.0 && vZone.y < 0.022 && vZone.x <= 0.0 && vJambe > 0.5 && vBind.y < 0.8) cz = uCuissard * 0.65 + 0.06;\n" +
+          "  if (hab.y > 0.0 && hab.y < 0.022 && hab.x <= 0.0 && vJambe > 0.5 && vBind.y < 0.8) cz = uCuissard * 0.65 + 0.06;\n" +
           "  if (vZone.z > 0.0 && vZone.z < 0.016 && uLong < 0.5) cz = uChaussette * 0.82;\n" +
           // peau : détails de la texture MakeHuman (lèvres, joues, grain ; puissance 2,2 pour garder leur contraste à l'écran) ; ombres douces de Blender partout
           "  vec3 det = pow(texture2D(uTexPeau, vUvC).rgb * 2.0, vec3(2.2));\n  float ao = texture2D(uTexOmbre, vUvC).r;\n  cz *= mix(vec3(1.0), det, nu);\n" +
+          "  float poil = 0.0, brin = 0.5;\n" +
           "  if (vChev.x > -0.045 || vVisage.z > -0.03 || vVisage.w > -0.03 || vVisage.y > -0.02 || vVisage.x > -0.02) {\n" +
           "    float grain = hash3(floor(vBind * 1400.0));\n" +                                  // grain fin (poils, mèches)
-          "    float meche = 0.5 + 0.5 * sin(vBind.x * 900.0 + vBind.z * 260.0 + 40.0 * hash3(floor(vBind * 300.0)));\n" +
+          "    float meche = bruit3(vec3(vBind.x * 750.0, vBind.y * 190.0, vBind.z * 230.0));\n" +
+          "    meche = clamp(0.5 + 1.5 * (meche - 0.5), 0.0, 1.0);\n" +
+          "    meche = mix(meche, 0.5, smoothstep(0.0008, 0.0024, length(fwidth(vBind))));\n" +
 
           "    float mb = masqueBarbe(vVisage, vChev, 0.0012);\n" +
           "    float ab = uBarbe > 0.5 && uBarbe < 1.5 ? 0.45 * step(0.3, grain) : 0.9 * (0.75 + 0.25 * grain);\n" +
           "    cz = mix(cz, uCheveux * (0.85 + 0.3 * meche), mb * ab);\n" +
-          "    float fch = champChev(vChev) + (grain - 0.5) * 0.003;\n" +
+          "    float fch = champChev(vChev) + (meche - 0.5) * 0.005;\n" +
           "    float mch = uRecul > 0.5 ? 0.0 : smoothstep(-0.001, 0.002, fch);\n" +
-          "    cz = mix(cz, mix(uCheveux * (0.7 + 0.45 * meche), cz, uRase * 0.45), mch);\n" +
+          "    cz = mix(cz, mix(uCheveux * (0.62 + 0.6 * meche), cz, uRase * 0.45), mch);\n    poil = mch * (1.0 - uRase); brin = meche;\n" +
           "  }\n" +
           // (v106) lèvres plus dessinées, joues colorées (davantage dans l'effort)
           "  if (nu > 0.5 && vBind.y > uFace.x - 0.12 && vBind.z < uFace.y + 0.045) {\n" +
@@ -2521,7 +2730,30 @@ const Monde3D = (function () {
           "    cz *= 1.0 - 0.82 * (1.0 - smoothstep(0.016, 0.023, abs(q.x))) * (1.0 - smoothstep(0.0022, 0.0055, abs(q.y - uFace.z))) * smoothstep(-0.031, -0.025, q.z);\n" +
           "    float jo = 1.0 - smoothstep(0.35, 1.1, length(vec3((abs(q.x) - 0.042) / 0.022, (q.y + 0.036) / 0.019, q.z / 0.04)));\n" +
           "    cz *= mix(vec3(1.0), vec3(1.07, 0.76, 0.73), jo * (0.3 + 0.7 * uRouge));\n" +
-          "  }\n  cz *= mix(1.0, ao, 0.4 + 0.5 * nu);\n  vec4 diffuseColor = vec4( cz, opacity );");
+          "  }\n  cz *= mix(1.0, ao, 0.24 + 0.66 * nu);\n" +
+          "  cz *= mix(vec3(1.0), vec3(1.035, 0.925, 0.9), nu * uRouge * 0.8);\n" +
+          "  float relief = muscles(vBind);\n  cz *= 1.0 + clamp(relief * 14.0, -0.09, 0.05) * (0.45 + 0.55 * nu);\n" +
+          "  float couture = 0.0;\n  if (nu < 0.5 && max(hab.x, hab.y) > 0.0) {\n" +
+          "    float pli = plis(vBind, couture) * (1.0 - smoothstep(0.006, 0.014, length(fwidth(vBind))));\n" +
+          "    relief += pli;\n    cz *= (1.0 + clamp(pli * 30.0, -0.07, 0.05)) * (1.0 - 0.3 * couture);\n" +
+          // sueur ou pluie : le tissu fonce, d'abord sur la poitrine et le haut du dos
+          "    float tache = (1.0 - smoothstep(0.05, 0.17, length(vec2(vBind.x * 1.5, vBind.y - uJS.y + 0.1)) + 0.012 * sin(vBind.x * 90.0) * sin(vBind.y * 70.0))) * step(0.5, hab.x * 1000.0);\n" +
+          "    cz *= 1.0 - uSueur * (0.09 + 0.24 * tache);\n  }\n" +
+          "  vec4 diffuseColor = vec4( cz, opacity );")
+        // ombres des muscles : la normale suit la pente du relief à l'écran
+        .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" +
+          "  { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px);\n" +
+          "    float det = dot(px, r1);\n" +
+          "    vec3 g = sign(det) * (dFdx(relief) * r1 + dFdy(relief) * r2);\n" +
+          "    normal = normalize(abs(det) * normal - 1.6 * g); }")
+        // sueur : la peau brille davantage, avec de petites gouttes qui accrochent la lumière de près
+        .replace("#include <specularmap_fragment>", "#include <specularmap_fragment>\n" +
+          "  float goutte = step(0.93, hash3(floor(vBind * 420.0))) * (1.0 - smoothstep(0.0012, 0.003, length(fwidth(vBind))));\n" +
+          "  specularStrength = 1.0 + nu * uSueur * (1.2 + 6.0 * goutte);\n" +
+          "  if (nu < 0.5) specularStrength = hab.y > 0.0 ? 1.5 + uSueur : 0.85 + 0.5 * uSueur;\n" +
+          "  if (poil > 0.3) specularStrength = 0.2 + 1.7 * brin * brin;")
+        .replace("#include <lights_phong_fragment>", "#include <lights_phong_fragment>\n  material.specularShininess = shininess + nu * uSueur * 28.0;\n  if (nu < 0.5) material.specularShininess = hab.y > 0.0 ? 34.0 : 13.0;\n  if (poil > 0.3) material.specularShininess = 16.0;")
+        .replace("#include <output_fragment>", "if (nu < 0.5) { float ras = 1.0 - abs(dot(normal, normalize(vViewPosition))); outgoingLight += (cz * 0.5 + 0.025) * ras * ras * ras * (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) / max(cz + 0.04, vec3(0.04)) * (hab.y > 0.0 ? 0.75 : 0.45); }\n#include <output_fragment>");
     };
     return Effets3D.contour(m, 1);
   }
@@ -2813,19 +3045,40 @@ const Monde3D = (function () {
     if (T.sRGBEncoding) texMeches.encoding = T.sRGBEncoding;
     return texMeches;
   }
-  function matMechesCh() {
-    if (matMeches) return matMeches;
-    const m = new T.MeshPhongMaterial({ map: texMechesCh(), alphaTest: 0.5, side: T.DoubleSide, shininess: 36, specular: 0x3a342e });
-    m.color = matCheveux.color;                       // même couleur que les cheveux dessinés sur le crâne
-    const u = { uCasque: { value: 0 }, uBal: { value: new T.Vector2() } };
+  function matMechesCh(coul) {                       // sans couleur : celle de l'avatar (matière partagée) ; avec : un coureur virtuel ou un ami
+    if (!coul && matMeches) return matMeches;
+    const m = new T.MeshPhongMaterial({ map: texMechesCh(), alphaTest: 0.5, side: T.DoubleSide, shininess: 26, specular: 0x16130f });
+    m.color = coul || matCheveux.color;               // même couleur que les cheveux dessinés sur le crâne
+    const u = { uCasque: { value: 0 }, uBal: { value: new T.Vector2() }, uVent: { value: new T.Vector3() }, uFlot: { value: 0 }, uT: { value: 0 } };
     m.userData.u = u;
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u);
-      sh.vertexShader = "attribute vec3 aRetrait;\nattribute float aPoids;\nuniform float uCasque;\nuniform vec2 uBal;\n" +
-        sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n  transformed += aRetrait * uCasque + vec3(uBal.x, 0.0, uBal.y) * aPoids;");
+      sh.vertexShader = "attribute vec3 aRetrait, aFil;\nvarying vec3 vFil;\nattribute float aPoids;\nuniform float uCasque, uFlot, uT;\nuniform vec2 uBal;\nuniform vec3 uVent;\n" +
+        sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n  vFil = normalMatrix * aFil;\n  transformed += aRetrait * uCasque + vec3(uBal.x, 0.0, uBal.y) * aPoids;\n" +
+          // à la vitesse les pointes partent en arrière et frémissent
+          "  transformed += (uVent + vec3(sin(uT * 17.0 + position.y * 60.0 + position.x * 40.0) * 0.007, sin(uT * 13.0 + position.x * 90.0 + position.z * 50.0) * 0.005, 0.0) * uFlot) * min(aPoids, 1.1);");
+      // reflet allongé en travers des mèches (direction des cheveux = sens de la texture, des racines aux pointes)
+      sh.fragmentShader = "varying vec3 vFil;\n" + sh.fragmentShader.replace("#include <output_fragment>",
+        "#if NUM_DIR_LIGHTS > 0\n" +
+        "  { vec3 fil = vFil - normal * dot(vFil, normal); float lf = length(fil);\n" +
+        "    if (lf > 0.0) { fil /= lf;\n" +
+        "      vec3 demi = normalize(directionalLights[0].direction + normalize(vViewPosition));\n" +
+        "      float brin = texture2D(map, vec2(vUv.x * 3.0, vUv.y * 0.4)).g;\n" +
+        "      float c = dot(fil, demi) + (brin - 0.75) * 0.35;\n" +
+        "      float lustre = pow(max(0.0, 1.0 - c * c), 38.0) * clamp(dot(normal, directionalLights[0].direction) + 0.35, 0.0, 1.0);\n" +
+        "      outgoingLight += directionalLights[0].color * lustre * brin * (diffuseColor.rgb * 0.45 + 0.012); } }\n" +
+        "#endif\n#include <output_fragment>");
     };
-    matMeches = m;
+    if (!coul) matMeches = m;
     return m;
+  }
+  // balancement au pédalage, et cheveux qui partent en arrière avec la vitesse (q : orientation de la tête)
+  let qCheveux = null;
+  function reglerCheveux(m, q, al, ang) {
+    const u = m.userData.u, k = doux01(((al ? al.vit : 0) - 1) / 11);
+    u.uBal.value.set(0.018 * Math.sin(ang - 0.7), 0.006 * Math.sin(2 * ang));
+    u.uVent.value.set(0, 0.022 * k, 0.06 * k).applyQuaternion((qCheveux || (qCheveux = new T.Quaternion())).copy(q).invert());
+    u.uFlot.value = k; u.uT.value = temps;
   }
   // carte du crâne : rayon le plus grand de la peau de la tête dans chaque direction (repère de corps.tete, centre C)
   const C_CRANE = [0, 0, -0.012];
@@ -2876,11 +3129,24 @@ const Monde3D = (function () {
     return f;
   }
   const dirCrane = (th, ph) => [Math.cos(ph) * Math.sin(th), Math.sin(ph), -Math.cos(ph) * Math.cos(th)];
+  function filsCheveux(g) {
+    const p = g.attributes.position.array, t = g.attributes.uv.array, ix = g.index.array, fil = new Float32Array(p.length);
+    for (let k = 0; k < ix.length; k += 3) {
+      const a = ix[k], b = ix[k + 1], c = ix[k + 2];
+      const du1 = t[2 * b] - t[2 * a], dv1 = t[2 * b + 1] - t[2 * a + 1], du2 = t[2 * c] - t[2 * a], dv2 = t[2 * c + 1] - t[2 * a + 1], det = du1 * dv2 - du2 * dv1;
+      if (Math.abs(det) < 1e-9) continue;
+      for (let q = 0; q < 3; q++) {
+        const v = (du1 * (p[3 * c + q] - p[3 * a + q]) - du2 * (p[3 * b + q] - p[3 * a + q])) / det;
+        fil[3 * a + q] += v; fil[3 * b + q] += v; fil[3 * c + q] += v;
+      }
+    }
+    g.setAttribute("aFil", new T.Float32BufferAttribute(fil, 3));
+  }
   function geoMeches(pos, uv, retrait, poids, idx) {
     const g = new T.BufferGeometry();
     g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
     g.setAttribute("aRetrait", new T.Float32BufferAttribute(retrait, 3)); g.setAttribute("aPoids", new T.Float32BufferAttribute(poids, 1));
-    g.setIndex(idx); g.computeVertexNormals();
+    g.setIndex(idx); g.computeVertexNormals(); filsCheveux(g);
     return g;
   }
   // plaqué contre le crâne sous le casque : déplacement vers la peau pour les points au-dessus du bord du casque
@@ -2913,8 +3179,9 @@ const Monde3D = (function () {
     for (let i = 0; i < NA; i++) for (let j = 0; j < NB; j++) { const a = i * (NB + 1) + j, b = a + NB + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
     return new T.Mesh(geoMeches(pos, uv, ret, poi, idx), mat);
   }
-  function construireCheveuxLongs(g) {
-    const rc = carteCrane(g), mat = matMechesCh(), grp = new T.Group(), f = g === "femme";
+  const cranes = {};
+  function construireCheveuxLongs(g, mat = matMechesCh(), parent = cycliste) {
+    const rc = cranes[g] || (cranes[g] = carteCrane(g)), grp = new T.Group(), f = g === "femme";
     // ----- mi-longs : une nappe de mèches du sommet jusqu'aux épaules (femme) ou au bas de la nuque (homme)
     const NI = 80, NC = 16, NH = 12, REP = 7;
     const FIN = [[0, 0.33], [0.5, 0.35], [0.8, 0.3], [1.0, 0.12], [1.15, -0.05], [Math.PI, -0.05]];   // hauteur où la nappe quitte le crâne (devant : frange posée sur le front)
@@ -2945,8 +3212,28 @@ const Monde3D = (function () {
         ret.push(...retraitCasque(rc, p, th)); poi.push(sp * sp * lh / 0.17);
       }
     }
+    for (let i = 0; i < NI; i++) for (let j = 0; j < NC + NH; j++) { const NJ = NC + NH + 1, a = base + i * NJ + j, b = base + (i + 1) * NJ + j; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+    }
+    // la nappe est lissée (plus de bourrelet à l'endroit où les mèches quittent le crâne), sans jamais passer sous la peau
     const NJ = NC + NH + 1;
-    for (let i = 0; i < NI; i++) for (let j = 0; j < NJ - 1; j++) { const a = base + i * NJ + j, b = base + (i + 1) * NJ + j; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+    for (const couche of [0, 1]) {
+      const b0 = couche * (NI + 1) * NJ, ou = (i, j) => 3 * (b0 + i * NJ + j);
+      for (let passe = 0; passe < 8; passe++) {
+        const av = pos.slice();
+        for (let i = 0; i <= NI; i++) for (let j = 1; j < NJ - 1; j++) {
+          const g0 = i > 0 ? i - 1 : NI - 1, g1 = i < NI ? i + 1 : 1;
+          for (let k = 0; k < 3; k++) pos[ou(i, j) + k] = 0.4 * av[ou(i, j) + k] + 0.15 * (av[ou(g0, j) + k] + av[ou(g1, j) + k] + av[ou(i, j - 1) + k] + av[ou(i, j + 1) + k]);
+        }
+      }
+      for (let i = 0; i <= NI; i++) for (let j = 0; j <= NC; j++) {
+        const o = ou(i, j), v = [pos[o] - C_CRANE[0], pos[o + 1] - C_CRANE[1], pos[o + 2] - C_CRANE[2]], l = Math.hypot(v[0], v[1], v[2]);
+        const th = Math.atan2(v[0], -v[2]), mini = rc(th, Math.asin(v[1] / l)) + (couche ? 0.0015 : 0.004);
+        if (l < mini) for (let k = 0; k < 3; k++) pos[o + k] = C_CRANE[k] + v[k] * mini / l;
+      }
+    }
+    for (let i = 0; i < pos.length / 3; i++) {              // sous le casque : recalculé d'après la forme lissée
+      const p = [pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]], r = retraitCasque(rc, p, Math.atan2(p[0] - C_CRANE[0], -(p[2] - C_CRANE[2])));
+      ret[3 * i] = r[0]; ret[3 * i + 1] = r[1]; ret[3 * i + 2] = r[2];
     }
     const mi = new T.Mesh(geoMeches(pos, uv, ret, poi, idx), mat);
     // ----- queue de cheval : attachée derrière la tête, épaisse puis effilée, retombe sur la nuque
@@ -2958,7 +3245,7 @@ const Monde3D = (function () {
       const P = [B, [B[0], B[1] + 0.008, B[2] + 0.06], [B[0], B[1] - 0.5 * Lq, B[2] + 0.1], [B[0], B[1] - Lq, B[2] + 0.075]];
       const bez = (t) => { const u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, e = t * t * t; return [0, 1, 2].map((k) => a * P[0][k] + b * P[1][k] + c * P[2][k] + e * P[3][k]); };
       const RAY = [[0, 0.011], [0.12, 0.021], [0.3, 0.024], [0.6, 0.019], [0.85, 0.012], [1, 0.004]];
-      const NS = 26, NR = 16, qp = [], qu = [], qr = [], qw = [], qi = [];
+      const NS = 26, NR = 30, qp = [], qu = [], qr = [], qw = [], qi = [];
       for (const couche of [0, 1]) {                 // cœur plein, puis une couche de mèches plus large aux pointes effilées
       const base = qp.length / 3;
       for (let s = 0; s <= NS; s++) {
@@ -2967,7 +3254,8 @@ const Monde3D = (function () {
         const tg = [T0[0] / tl, T0[1] / tl, T0[2] / tl], X = [1, 0, 0], N = [tg[1] * X[2] - tg[2] * X[1], tg[2] * X[0] - tg[0] * X[2], tg[0] * X[1] - tg[1] * X[0]];
         const ra = lerpT(RAY, t) * (couche ? 1.18 + 0.25 * t : 1) * (couche || t < 0.9 ? 1 : 0.7);
         for (let k = 0; k <= NR; k++) {
-          const a = 2 * Math.PI * k / NR, cx = Math.cos(a) * ra, cy = Math.sin(a) * ra * 0.8;
+          const a = 2 * Math.PI * k / NR, meche = 1 + (0.2 * Math.sin(5 * a + 7 * t + couche) + 0.13 * Math.sin(9 * a - 11 * t + 2 * couche)) * Math.min(1, 4 * t);
+          const cx = Math.cos(a) * ra * meche, cy = Math.sin(a) * ra * 0.8 * meche;
           qp.push(c[0] + X[0] * cx + N[0] * cy, c[1] + X[1] * cx + N[1] * cy, c[2] + X[2] * cx + N[2] * cy);
           qu.push(k / NR * 2 + couche * 0.43, couche ? t : t * 0.86); qr.push(0, 0, 0); qw.push(2.2 * t * t);
         }
@@ -2985,9 +3273,16 @@ const Monde3D = (function () {
     // ----- chignon : boule de mèches enroulées en haut de la nuque, avec son élastique
     const chignon = new T.Group();
     {
-      const thB = Math.PI, phB = 0.42, dB = dirCrane(thB, phB), rB = rc(thB, phB) + 0.016;
+      const thB = Math.PI, phB = -0.3, dB = dirCrane(thB, phB), rB = rc(thB, phB) + 0.017;
       const sg = new T.SphereGeometry(0.03, 20, 14), n = sg.attributes.position.count, uvs = sg.attributes.uv;
-      for (let i = 0; i < n; i++) uvs.setXY(i, uvs.getX(i) * 3, 0.1 + uvs.getY(i) * 0.6);   // sans les pointes
+      const ps = sg.attributes.position;
+      for (let i = 0; i < n; i++) {                       // mèches enroulées : bourrelets en spirale ; la texture tourne avec eux (sans les pointes)
+        const x = ps.getX(i), y = ps.getY(i), z = ps.getZ(i), tour = Math.atan2(x, y), h = Math.asin(Math.max(-1, Math.min(1, z / 0.03)));
+        const k = 1 + 0.15 * Math.sin(3 * tour + 6 * h) * Math.cos(h);
+        ps.setXYZ(i, x * k, y * k, z * k);
+        uvs.setXY(i, 0.1 + (h + 1.6) * 1.2, 0.1 + 0.6 * Math.abs(((tour / Math.PI + h * 0.6) % 2) - 1));
+      }
+      sg.computeVertexNormals(); filsCheveux(sg);
       sg.setAttribute("aRetrait", new T.Float32BufferAttribute(new Float32Array(n * 3), 3)); sg.setAttribute("aPoids", new T.Float32BufferAttribute(new Float32Array(n), 1));
       const boule = new T.Mesh(sg, mat); boule.scale.set(1.05, 0.9, 0.85);
       boule.position.set(C_CRANE[0] + dB[0] * rB, C_CRANE[1] + dB[1] * rB, C_CRANE[2] + dB[2] * rB);
@@ -3003,7 +3298,7 @@ const Monde3D = (function () {
     grp.add(mi, queue, chignon);
     grp.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     grp.visible = false;
-    cycliste.add(grp);
+    parent.add(grp);
     return { grp, mi, queue, chignon };
   }
 
@@ -3166,7 +3461,7 @@ const Monde3D = (function () {
 
     cycliste.traverse((o) => { if (o.isMesh && !o.userData.sansOmbre) o.castShadow = true; });
     // faible tache d'ombre pour les qualités sans ombres portées
-    cycliste.add(ombreContact());
+    cycliste.add(monContact = ombreContact());
     scene.add(cycliste);
   }
 
@@ -3214,7 +3509,7 @@ const Monde3D = (function () {
     const lam = (c) => Effets3D.contour(new T.MeshLambertMaterial({ color: c }), 0.7);
     const maillot = lam(couleur), peau = lam(0xd9a577), cuissard = lam(0x1c1f26), cadre = lam(couleur), noir = lam(0x14171c), gris = lam(0xa7b0bb), carbone = lam(0x22252b), blanc = lam(0xf2f4f6);
     const g = new T.Group(); g.rotation.order = "YXZ";
-    if (!fantome) g.add(ombreContact());
+    if (!fantome) g.add(g.userData.contact = ombreContact());
     const c = { g, ampleur, angRoue: Math.random() * 6, angMan: Math.random() * 6, s: 0, bras: [], jambes: [] };
     c.roueAv = creerRoue(noir, carbone, gris, blanc); c.roueAv.position.set(0, 0.34, -0.5);
     c.roueAr = creerRoue(noir, carbone, gris, blanc); c.roueAr.position.set(0, 0.34, 0.5);
@@ -3263,13 +3558,13 @@ const Monde3D = (function () {
     return c;
   }
   function animerIA(c, tt) {
-    const s = c.s, ang0 = c.angMan, sinA = Math.sin(ang0);
-    let hy = HY + 0.085 * s + (1 - s) * 0.008 * Math.sin(2 * ang0) + s * 0.025 * Math.abs(sinA), hz = HZ - 0.13 * s, bal = (0.012 + 0.035 * s) * sinA;
-    let sx = -bal * 0.9, sy = 1.34 + 0.09 * s + 0.004 * Math.sin(tt * 3.2), sz = -0.2 - 0.04 * s;
+    const s = c.s, ang0 = c.angMan, eff = c.eff || 0.7;
+    let { bal, hy, hz, sx, sy, sz } = mouvementCorps(ang0, s, eff, tt);
+    sz -= 0.005;
     // vélo de chrono : relevé sur les cornes (en groupe) ou allongé sur les prolongateurs (c.k = 1), buste presque à plat, mains jointes
     let mains = [[-0.21, 0.97, -0.49], [0.21, 0.97, -0.49]], pole = 0.7, poleY = -0.5;
     if (c.clm) {
-      const k = c.k, mix = (a, b) => a + (b - a) * k;
+      const k = c.k * Math.max(0, 1 - 2 * s), mix = (a, b) => a + (b - a) * k;   // debout : mains sur les cornes
       hz += mix(-0.05, -0.07); hy += -0.02;
       sy = mix(1.2, 1.1) + 0.004 * Math.sin(tt * 3.2); sz = mix(-0.25, -0.30);
       mains = [-1, 1].map((sg) => [mix(sg * 0.2, sg * 0.045), mix(0.77, 0.86), mix(-0.52, -0.64)]);
@@ -3285,11 +3580,11 @@ const Monde3D = (function () {
       const e = plier(ex, ey, ez, mx, my, mz, BRAS1, BRAS2, sg * pole, poleY, 0.15);
       placerTube(b.haut, ex, ey, ez, e[0], e[1], e[2]); placerTube(b.bas, e[0], e[1], e[2], mx, my, mz); b.main.position.set(mx, my, mz - 0.02);
       const ang = ang0 + k * Math.PI, xp = sg * 0.15, pz = BBZ - R_MAN * Math.sin(ang), py = BBY + R_MAN * Math.cos(ang), hx = bal + sg * 0.09;
-      const ax = xp, ay = py + 0.10, az = pz + 0.075;
+      const inc = inclinaisonPied(ang, eff, s), che = placeCheville(ang, inc, 0.10), ax = xp, ay = che[0], az = che[1];
       const q = plier(hx, hy, hz, ax, ay, az, LJ, LJ, sg * 0.16, 0.05, -1);
       placerTube(j.cuisse, hx, hy, hz, q[0], q[1], q[2]); j.cuisse.scale.x = j.cuisse.scale.z = c.ampleur;
       placerTube(j.mollet, q[0], q[1], q[2], ax, ay, az);
-      j.chaussure.position.set(xp, py + 0.05, pz - 0.04); j.chaussure.rotation.set(-0.06 - 0.24 * Math.sin(ang - 0.1), 0, 0);
+      j.chaussure.position.set(xp, py + 0.05 * Math.cos(inc) + 0.04 * Math.sin(inc), pz + 0.05 * Math.sin(inc) - 0.04 * Math.cos(inc)); j.chaussure.rotation.set(inc, 0, 0);
     }
   }
 
@@ -3356,8 +3651,17 @@ const Monde3D = (function () {
       lu.visible = P.lunettes !== false && P.casqueStyle !== "chrono";
       tete.add(ca, lu);
     }
+    let chev = null;
+    const longue = { "mi-long": "mi", queue: "queue", chignon: "chignon" }[P.coupe];
+    if (longue && corps.casqueH) {
+      chev = matMechesCh(C(P.cheveux));
+      const cl = construireCheveuxLongs(g, chev, tete);
+      for (const k of ["mi", "queue", "chignon"]) if (k !== longue) { cl.grp.remove(cl[k]); cl[k].traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
+      cl.grp.visible = true;
+      chev.userData.u.uCasque.value = P.casque !== null && P.casque !== undefined ? 1 : 0;
+    }
     tete.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-    const R = { g, M, posA, norA, mesh, tete, velos: {}, roues: {}, vd: null, rr: null, cle: "", actif: false };
+    const R = { chev, g, M, posA, norA, mesh, tete, u, velos: {}, roues: {}, vd: null, rr: null, cle: "", actif: false };
     mesh.visible = tete.visible = false;
     c.g.add(mesh, tete);
     return R;
@@ -3387,28 +3691,14 @@ const Monde3D = (function () {
   }
   // pose du corps réaliste : mêmes calculs que majModeleH (position réglée d'après l'étude posturale, pédalage, danseuse, chrono)
   function poserReelIA(c, tt) {
-    const R = c.reel, g = R.g, M = R.M, s = c.s, ang = c.angMan, sinA = Math.sin(ang);
-    const hy = HY + 0.085 * s + (1 - s) * 0.008 * Math.sin(2 * ang) + s * 0.025 * Math.abs(sinA), hz = HZ - 0.13 * s, bal = (0.012 + 0.035 * s) * sinA;
-    const sx = -bal * 0.9 + 0.012 * s * sinA, sy = 1.34 + 0.09 * s + 0.004 * Math.sin(tt * 3.2), sz = -0.18 - (0.02 * Math.min(c.eff || 0.8, 1.3) + 0.04 * s);
-    const ch = [], pit = [];
-    for (let k = 0; k < 2; k++) {
-      const sg = k ? 1 : -1, a = ang + k * Math.PI;
-      ch.push([sg * 0.15, BBY + R_MAN * Math.cos(a) + CHEV_PED, BBZ - R_MAN * Math.sin(a) + 0.075]);
-      pit.push(-0.06 - 0.24 * Math.sin(a - 0.1));
-    }
-    const clm = !!(R.vd && R.vd.def.clm), rp = reglagePosition(g, M.sets[g].j, clm), rel = clm ? 1 - c.k : 0;
-    let poignets = [[-rp.wx, rp.W2[0], rp.W2[1]], [rp.wx, rp.W2[0], rp.W2[1]]], mainD = clm ? [0, 0.4, -1] : [0, -0.25, -1], polesB = clm ? [[-0.3, -1, 0.25], [0.3, -1, 0.25]] : [[-0.7, -0.5, 0.15], [0.7, -0.5, 0.15]];
-    if (rel > 0.01) {
-      const cy = rp.coude[0] - 0.105, cz = rp.coude[1] - 0.15;
-      poignets = poignets.map((w, i) => [w[0] + ((i ? 0.2 : -0.2) - w[0]) * rel, w[1] + (cy + 0.03 - w[1]) * rel, w[2] + (cz + 0.05 - w[2]) * rel]);
-      mainD = [0, 0.4 - 0.75 * rel, -1]; polesB = [[-0.3 - 0.4 * rel, -1 + 0.5 * rel, 0.25 - 0.1 * rel], [0.3 + 0.4 * rel, -1 + 0.5 * rel, 0.25 - 0.1 * rel]];
-    }
+    const R = c.reel, g = R.g, M = R.M, s = c.s, ang = c.angMan, eff = c.eff || 0.8;
+    const clm = !!(R.vd && R.vd.def.clm), rp = reglagePosition(g, M.sets[g].j, clm);
     const cle = rp.cle + "|" + (R.vd ? R.vd.def.id : "");
     if (R.vd && R.cle !== cle) { R.cle = cle; placerVeloDetaille(R.vd, rp); }
-    const info = M.poser({ genre: g, g: 1.0, bassin: clm ? 0.45 : 0.25, P2: [bal, rp.P2[0] + hy - HY, rp.P2[1] + hz - HZ], N2: [sx, rp.N2[0] + sy - 1.34, rp.N2[1] + sz + 0.18], pitch: pit, cheville: ch,
-      poignet: poignets, mainDir: mainD, teteDir: clm ? [0, 0.88, -0.48] : [0, 0.9, -0.43],
-      paume: clm && rel < 0.5 ? [[0.92, -0.3, 0.2], [-0.92, -0.3, 0.2]] : [[0.35, -0.94, 0], [-0.35, -0.94, 0]],
-      polesJambe: [[-0.16, 0.05, -1], [0.16, 0.05, -1]], polesBras: polesB }, R.posA.array, R.norA.array);
+    const pose = optionsPose(g, rp, clm, clm ? 1 - c.k : 0, s, mouvementCorps(ang, s, eff, tt, c.al), ang, eff, c.vir, R.vd ? c.mn : null, c.al), pit = pose.pedales;
+    const info = M.poser(pose, R.posA.array, R.norA.array);
+    if (c.al && c.dc < 25) respirer(g, M, R.posA.array, R.norA.array, c.al);
+    if (R.u) { reglerPeau(R.u, M, g, c.al, ang, c.al && c.al.pied > 0.5 ? 0 : eff, (eff - 0.6) / 0.5); reglerCeinture(R.u, M, g, R.posA.array); }
     R.posA.needsUpdate = true; R.norA.needsUpdate = true;
     const t = info.tete;
     if (t) {                                       // casque et lunettes posés sur la tête, comme pour l'avatar
@@ -3416,11 +3706,12 @@ const Monde3D = (function () {
       if (!_m4.m) _m4.m = new T.Matrix4();
       _m4.m.set(Rm[0], Rm[1], Rm[2], 0, Rm[3], Rm[4], Rm[5], 0, Rm[6], Rm[7], Rm[8], 0, 0, 0, 0, 1);
       R.tete.quaternion.setFromRotationMatrix(_m4.m);
+      if (R.chev) reglerCheveux(R.chev, R.tete.quaternion, c.al, ang);
       R.tete.scale.set(ts[0], ts[1], ts[0]);
       const o = [0, 0.005 * ts[1], -0.09 * ts[0]], ro = [Rm[0] * o[0] + Rm[1] * o[1] + Rm[2] * o[2], Rm[3] * o[0] + Rm[4] * o[1] + Rm[5] * o[2], Rm[6] * o[0] + Rm[7] * o[1] + Rm[8] * o[2]];
       R.tete.position.set(ye[0] - ro[0], ye[1] - ro[1] + 0.01, ye[2] - ro[2]);
       if (R.decale === undefined) R.decale = Math.random() * 4;
-      exprimer(g, M, Rm, R.posA.array, c.eff || 0.7, tt * 5.5 + R.decale, tt, R.decale);      // (v106) visage
+      exprimer(g, M, Rm, R.posA.array, Math.max(c.eff || 0.7, c.al && c.al.fat > 0.05 ? 0.6 + 0.5 * c.al.fat : 0), c.al ? c.al.phase : tt * 5.5 + R.decale, tt, R.decale);      // (v106) visage
     }
     if (R.vd) {                                    // pédalier et pédales du vélo détaillé
       for (let k = 0; k < 2; k++) {
@@ -3687,22 +3978,35 @@ function jeterCoureur(c) {
       if (Math.abs(rel) > 450) { c.g.visible = false; continue; }
       c.g.visible = true;
       // lissage de l'affichage : jamais de saut brusque, même si la simulation avance par petits pas
-      if (c.relA === undefined || Math.abs(rel - c.relA) > 15) { c.relA = rel; c.voieA = q.voie; }
+      if (c.relA === undefined || Math.abs(rel - c.relA) > 15) { c.relA = rel; c.voieA = q.voie; c.al = null; }
       const lis = 1 - Math.exp(-dt * 9);
       c.relA += (rel - c.relA) * lis; c.voieA += (q.voie - c.voieA) * lis;
       const dd = dRef + ecart + c.relA;
-      c.angRoue += (q.v / 0.34) * dt; c.angMan += (q.cad || 0) * 0.10472 * dt;
+      const vir = suivreVirage(c.vir || (c.vir = { r: 0, regard: 0 }), dd, q.v || 0, dt), serre = Math.abs(vir.r) > 0.28;      // virage serré : on arrête de pédaler
+      c.angRoue += (q.v / 0.34) * dt;
+      const cadIA = serre ? 0 : q.cad || 0;
+      c.angMan += cadIA * 0.10472 * dt;
+      const al = c.al || (c.al = etatAllure());
+      c.angMan = suivreAllure(al, c.angMan, cadIA, q.v || 0, q.ratio || 0, vir, rampeH(dd) > 0.01, dt,
+        q.vide ? 1 : q.reserve === undefined || q.reserve === null ? 0 : doux01((0.55 - q.reserve) / 0.5));
       if (!!q.clm !== c.clm) { c.clm = !!q.clm; c.velC.visible = c.disque.visible = c.clm; c.velR.visible = !c.clm; c.reelMaj = true; }
       if (c.reel && (q.velo !== c.reel.idV || q.roues !== c.reel.idR)) { c.reel.idV = q.velo; c.reel.idR = q.roues; veloReelIA(c, q.velo, q.roues); c.reelMaj = true; }
       c.eff = q.ratio;
       if (q.velo && q.velo !== c.velo) { c.velo = q.velo; if (COUL_VELO_IA[q.velo] !== undefined) c.matCadre.color.setHex(COUL_VELO_IA[q.velo]); }   // couleur du modèle de vélo
       c.k = q.clm ? 1 - (q.grp || 0) : 0;
-      c.s += ((q.ratio > 1.08 && q.pente > 0.04 ? 1 : 0) - c.s) * (1 - Math.exp(-dt * 2));
+      if (!c.dz) c.dz = etatDanseuse(12 + 16 * Math.random());      // chacun reste debout plus ou moins longtemps
+      c.s = danseuse(c.dz, q.ratio || 0, (q.pente || 0) * 100, q.cad || 0, q.v || 0, dt);
+      choisirMains(c.mn || (c.mn = etatMains()), q.ratio || 0, (q.pente || 0) * 100, q.v || 0, c.s > 0.2, L.some((o) => o && o !== q && Math.abs(o.d - q.d) < 6), dt);
+      const pres = L.find((o) => o && o !== q && Math.abs(o.d - q.d) < 3);
+      suivreVie(al, q.ratio || 0, 0, q.v || 0, c.s, vir, pres ? Math.sign(pres.voie - q.voie) : Math.abs(q.d - e.distance) < 3 ? Math.sign(0.9 - q.voie) : 0, dt);
       c.roueAv.rotation.x = -c.angRoue; c.roueAr.rotation.x = -c.angRoue;
       posChemin(dd, _pi);
       const h = cap(dd), y = alt3d(dd) + rampeH(dd), pt = Math.atan((alt3d(dd + 3) - alt3d(dd - 3) + rampeH(dd + 3) - rampeH(dd - 3)) / 6);   // (v87) les coéquipiers aussi sont sur la rampe
       c.g.position.set(_pi[0] + Math.cos(h) * c.voieA, y, _pi[1] + Math.sin(h) * c.voieA);
-      c.g.rotation.set(pt, -h, q.cad > 0 ? Math.sin(c.angMan) * (0.012 + 0.09 * c.s) : 0);
+      const penche = (cadIA > 0 ? balancementVelo(c.angMan, c.s, c.eff) : 0) + vir.r + (c.reel && c.reel.actif ? PENCHE_ARRET * doux01(al.pied) : 0);
+      c.g.rotation.set(pt, -h, penche);
+      if (c.g.userData.contact) c.g.userData.contact.rotation.z = -penche;
+      if (c.etiq) c.etiq.position.set(2.25 * Math.sin(penche), 2.25 * Math.cos(penche), 0);      // le nom reste au-dessus du coureur
       // un coureur collé à la caméra (entre elle et toi, par exemple sur la grille de départ) bouchait toute la vue : il est caché
       if (rel < 0 && vue !== "action" && Math.hypot(c.g.position.x - camera.position.x, c.g.position.z - camera.position.z) < 3.0) { c.g.visible = false; continue; }
       if (c.reel) {                       // corps réaliste de près, coureur simplifié au loin (un peu d'écart entre les deux seuils pour ne pas clignoter)
@@ -3740,6 +4044,232 @@ function jeterCoureur(c) {
     [0.08, 0.30, 0.50, 0.34, 0.018], [0.27, 0.86, 0.50, 0.34, 0.016], [-0.41, 0.90, -0.50, 0.34, 0.021],
     [-0.40, 0.92, -0.47, 0.97, 0.022], [0.27, 0.90, 0.30, 0.95, 0.016]
   ];
+  /* ---------- (v110) Mouvement commun : toi, les coureurs virtuels réalistes et les coureurs simplifiés au loin ----------
+     a = angle de la manivelle d'un pied (0 = pédale en haut, PI/2 = devant, PI = en bas) ; s = 0 assis, 1 en danseuse ; eff = puissance / FTP. */
+  // inclinaison de la semelle (radians, négatif = pointe vers le bas) : le talon descend en abordant la poussée (pied presque plat),
+  // la pointe plonge en bas du tour et à la remontée (environ 22°, au plus 8 h sur un cadran)
+  function inclinaisonPied(a, eff, s) {
+    return -0.21 - 0.17 * Math.cos(a - 4.36) + 0.05 * Math.min(0.8, Math.max(0, (eff || 0) - 0.6)) * Math.max(0, Math.sin(a)) - 0.04 * (s || 0) * (1 - Math.cos(a));
+  }
+  // cheville [hauteur, z] : elle tourne avec la semelle autour de l'axe de la pédale, le pied reste donc posé dessus (haut : cheville au-dessus de l'axe)
+  function placeCheville(a, inc, haut) {
+    const c = Math.cos(inc), si = Math.sin(inc);
+    return [BBY + R_MAN * Math.cos(a) + c * haut - si * 0.075, BBZ - R_MAN * Math.sin(a) + si * haut + c * 0.075];
+  }
+  /* Quand se met-on en danseuse ? Au sprint, ou en côte quand on force sans mouliner. Il faut que cela dure un peu avant de se lever
+     ou de se rasseoir, et en longue côte on se rassied après un moment : plus de position « à moitié debout » ni d'hésitation.
+     pct = pente en %, et.maxi = secondes debout avant de se rasseoir (hors sprint). Renvoie 0 (assis) à 1 (debout), lever en 0,9 s. */
+  const etatDanseuse = (maxi) => ({ debout: false, k: 0, attente: 0, tenu: 0, repos: 0, maxi });
+  function danseuse(et, ratio, pct, cad, vit, dt) {
+    const roule = vit > 1 && cad > 30;
+    const sprint = roule && ratio >= (et.debout ? 1.25 : 1.5);
+    const cote = roule && (et.debout ? pct >= 4 && ratio >= (pct >= 8 ? 0.78 : 0.92) && cad <= 100
+      : (pct >= 5 && ratio >= 1 && cad <= 92) || (pct >= 8 && ratio >= 0.85 && cad <= 80));
+    et.repos = Math.max(0, et.repos - dt);
+    const veut = sprint || (cote && et.repos <= 0);
+    if (veut === et.debout) et.attente = 0;
+    else if ((et.attente += dt) >= (veut ? (sprint ? 0.4 : 1.2) : 1.5) || !roule) { et.debout = veut; et.attente = 0; et.tenu = 0; }
+    if (et.debout && (et.tenu += dt) > et.maxi && !sprint) { et.debout = false; et.attente = 0; et.repos = 1.2 * et.maxi; }
+    et.k = Math.min(1, Math.max(0, et.k + (et.debout ? dt : -dt) / 0.9));
+    return et.k * et.k * (3 - 2 * et.k);
+  }
+  // en danseuse : le vélo penche d'environ 5° en côte et jusqu'à 8° au sprint, un peu après le milieu de la poussée
+  const balancier = (ang) => Math.sin(ang - 0.25);
+  const amplitudeVelo = (eff) => 0.09 + 0.1 * Math.min(0.6, Math.max(0, (eff || 0) - 1));
+  /* Virages : vélo et coureur penchent ensemble de l'angle qui tient la courbe à cette vitesse (négatif = vers la droite, 29° au plus),
+     un instant avant d'y être ; le regard part vers la sortie. */
+  const ecartCap = (a, b) => { const x = cap(b) - cap(a); return Math.atan2(Math.sin(x), Math.cos(x)); };
+  function suivreVirage(et, d, v, dt) {
+    const dm = d + v * 0.35, a = Math.atan(v * v * ecartCap(dm - 6, dm + 6) / 12 / 9.81);
+    const r = -Math.sign(a) * Math.min(0.5, Math.max(0, Math.abs(a) - 0.008));
+    const regard = v > 1 ? Math.max(-0.5, Math.min(0.5, 0.8 * ecartCap(d, d + Math.max(7, v * 1.3)))) : 0;
+    et.r += (r - et.r) * (1 - Math.exp(-dt * 5));
+    et.regard += (regard - et.regard) * (1 - Math.exp(-dt * 3));
+    return et;
+  }
+  // sans pédaler dans un virage : pédale intérieure relevée (virage à droite : pied droit en haut)
+  const pedaleExterieure = (ang, r, dt) => { const but = r < 0 ? Math.PI : 0; return ang + Math.atan2(Math.sin(but - ang), Math.cos(but - ang)) * (1 - Math.exp(-dt * 5)); };
+  /* Où sont les mains sur un guidon de route : 0 cocottes (position habituelle), 1 haut du cintre (côte assis, balade tranquille hors groupe),
+     2 bas du cintre (sprint, gros effort sur le plat, descente, grande vitesse). On ne change pas à tout bout de champ : il faut que la raison
+     dure, sauf au sprint et quand on se lève. et.h / et.b = part de chaque position (0 à 1, un demi-seconde pour changer). */
+  const etatMains = () => ({ pos: 0, attente: 0, tenu: 9, h: 0, b: 0, lent: 0.8 + 0.6 * Math.random() });
+  function choisirMains(et, ratio, pct, v, debout, groupe, dt) {
+    const sprint = ratio >= 1.5 && v > 3;
+    let veut = 0;
+    if (sprint || (pct <= -3 && v > 10) || v >= (et.pos === 2 ? 11.5 : 12.8) || (pct < 3 && v > 8 && ratio >= (et.pos === 2 ? 1 : 1.1))) veut = 2;
+    else if (!groupe && v > 1 && ((pct >= (et.pos === 1 ? 3 : 4) && ratio < 1) || (pct < 2 && v < 9.5 && ratio < (et.pos === 1 ? 0.65 : 0.5)))) veut = 1;
+    if (debout && !sprint) veut = 0;      // debout hors sprint : aux cocottes
+    et.tenu += dt;
+    if (veut === et.pos) et.attente = 0;
+    else if ((et.attente += dt) >= (sprint ? 0.25 : debout ? 0 : 2 * et.lent) && (sprint || debout || et.tenu > 4)) { et.pos = veut; et.attente = 0; et.tenu = 0; }
+    const vers = (x, but) => x + Math.max(-dt * 2, Math.min(dt * 2, but - x));
+    et.h = vers(et.h, et.pos === 1 ? 1 : 0); et.b = vers(et.b, et.pos === 2 ? 1 : 0);
+    return et;
+  }
+  /* Allure : roue libre, arrêt pied à terre, départ, sprint et fatigue (affichage seulement).
+     Sans pédaler, les manivelles finissent à l'horizontale (pédale extérieure en bas dans un virage) ; presque arrêté, pédale droite
+     en avant, prête à repartir, et le pied gauche se pose au sol (jamais sur la rampe de départ, où quelqu'un tient le vélo).
+     La fatigue vient des efforts au-dessus du FTP (et un peu de la longueur de la sortie) et passe en récupérant ;
+     les coureurs virtuels la tirent de leur réserve. */
+  const ANG_ARRET = Math.PI + 0.9, PENCHE_ARRET = 0.12;
+  const doux01 = (x) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
+  const etatAllure = () => ({ sueur: 0, souffle: null, phase: 6.283 * Math.random(), attente: 4 + 10 * Math.random(), geste: null, yaw: 0, bas: 0, cale: 0, neuf: true, libre: 0, arret: 0, pose: false, pied: 0, sp: 0, fat: 0, dette: 0, usure: 0 });
+  // renvoie le nouvel angle des manivelles ; fatigue : donnée pour un coureur virtuel, sinon calculée d'après l'effort (ratio = puissance / FTP)
+  function suivreAllure(et, ang, cad, vit, ratio, vir, rampe, dt, fatigue) {
+    const arrete = !(cad > 0) && vit < 0.6 && !rampe;
+    et.vit = vit;
+    if (et.neuf) { et.neuf = false; if (arrete) { et.pose = true; et.pied = 1; et.arret = 1; et.libre = 1; ang = ANG_ARRET; } else if (rampe) ang = ANG_ARRET; }
+    et.libre = cad > 0 ? 0 : et.libre + dt;
+    if (!(cad > 0)) {
+      if (vit >= 1.5 && Math.abs(vir.r) > 0.07) ang = pedaleExterieure(ang, vir.r, dt);
+      else if (et.libre > 0.35) {
+        const tour = vit < 1.5 ? 2 * Math.PI : Math.PI, but = vit < 1.5 ? ANG_ARRET : Math.PI / 2;
+        let d = (((but - ang) % tour) + tour) % tour;
+        if (d > tour - 0.3) d -= tour;      // à peine dépassé : on revient, sinon on continue dans le sens du pédalage
+        ang += Math.sign(d) * Math.min(Math.abs(d), dt * Math.max(0.8, 4 * Math.abs(d)));
+      }
+    }
+    et.arret = arrete ? et.arret + dt : 0;
+    if (et.arret > 0.4) et.pose = true; else if (cad > 0 || vit > 1.2 || rampe) et.pose = false;
+    et.pied = Math.min(1, Math.max(0, et.pied + (et.pose ? dt / 0.7 : -dt / 0.8)));
+    const sprint = ratio >= 1.5 && vit > 3 ? 1 : 0;
+    et.sp += Math.min(dt / 0.4, Math.max(-dt / 0.8, sprint - et.sp));
+    if (fatigue === undefined) {
+      if (ratio > 1) et.dette = Math.min(1, et.dette + (ratio - 1) * dt / 60);
+      else if (ratio < 0.95) et.dette *= Math.exp(-dt / (ratio < 0.6 ? 60 : 150));
+      if (ratio > 0.7) et.usure = Math.min(0.55, et.usure + (ratio - 0.7) * dt / 1500);
+      fatigue = doux01((Math.max(et.dette, et.usure) - 0.2) / 0.65);
+    }
+    et.fat += (fatigue - et.fat) * (1 - Math.exp(-dt / 3));
+    return ang;
+  }
+  /* Haut du corps vivant : la respiration suit le cœur (sinon l'effort, avec le même retard qu'un cœur), et de temps en temps un
+     petit geste : coup d'œil au compteur, regard sur le côté (vers le voisin s'il y en a un), recul ou avancée sur la selle.
+     coeur = fréquence cardiaque / maximale (0 si inconnue) ; libre : pas de geste en plein sprint, très fatigué, debout ou en virage. */
+  function suivreVie(et, ratio, coeur, vit, debout, vir, voisin, dt) {
+    const cible = coeur > 0 ? doux01((coeur - 0.5) / 0.4) : doux01((ratio - 0.35) / 0.85);
+    if (et.souffle === null) et.souffle = cible;
+    else et.souffle += (cible - et.souffle) * (1 - Math.exp(-dt / (coeur > 0 ? 3 : cible > et.souffle ? 15 : 35)));
+    et.phase = (et.phase + dt * 6.283 * (0.25 + 0.55 * et.souffle)) % 6.283;      // de 15 à 48 respirations par minute
+    const chaud = doux01((ratio - 0.45) / 0.6);      // la sueur vient en quelques minutes d'effort et sèche plus lentement
+    et.sueur += (chaud - et.sueur) * (1 - Math.exp(-dt / (chaud > et.sueur ? 150 : 240)));
+    const arrete = et.pied > 0.9;
+    const libre = et.sp < 0.15 && et.fat < 0.5 && debout < 0.1 && Math.abs(vir.r) < 0.12 && (arrete || vit > 1.5);
+    let g = et.geste;
+    if (g) {
+      g.t += dt;
+      if (!libre) g.t = Math.max(g.t, g.dur - 0.45);      // interrompu : on revient en douceur
+      if (g.t >= g.dur) g = et.geste = null;
+    } else if ((et.attente -= dt) <= 0 && libre) {
+      const h = Math.random(), cote = voisin || (Math.random() < 0.5 ? -1 : 1);
+      g = et.geste = arrete ? { dur: 1.8, yaw: cote * (0.4 + 0.3 * Math.random()), bas: 0, cale: 0 }
+        : h < 0.4 ? { dur: 1.6, yaw: 0, bas: 1, cale: 0 }
+        : h < 0.78 ? { dur: 1.5, yaw: cote * (0.3 + 0.2 * Math.random()), bas: 0, cale: 0 }
+        : { dur: 2.6, yaw: 0, bas: 0, cale: Math.random() < 0.5 ? -1 : 1 };
+      g.t = 0;
+      et.attente = arrete ? 2 + 3 * Math.random() : 8 + 14 * Math.random();
+    }
+    const k = g ? doux01(g.t / 0.35) * doux01((g.dur - g.t) / 0.45) : 0;
+    et.yaw = g ? k * g.yaw : 0; et.bas = g ? k * g.bas : 0; et.cale = g ? k * g.cale : 0;
+    return et;
+  }
+  // la cage thoracique et le ventre se gonflent à chaque inspiration (sommets repérés une fois par corps, au repos, entre bassin et cou)
+  const reperesTorse = {};
+  function respirer(g, M, pos, nor, al) {
+    let L = reperesTorse[g];
+    if (!L) {
+      L = reperesTorse[g] = [];
+      const p = M.sets[g].p, J = M.sets[g].j, T0 = J.T || J.N, ay = T0[1] - J.P[1], az = T0[2] - J.P[2], l2 = ay * ay + az * az;
+      for (let i = 0; i < p.length / 3; i++) {
+        const t = ((p[i * 3 + 1] - J.P[1]) * ay + (p[i * 3 + 2] - J.P[2]) * az) / l2;
+        const w = doux01((t - 0.15) / 0.4) * doux01((1 - t) / 0.3) * doux01((0.165 - Math.abs(p[i * 3])) / 0.06);
+        if (w > 0.03) L.push(i, w);
+      }
+    }
+    const k = (0.004 + 0.009 * al.souffle) * (0.5 + 0.5 * Math.sin(al.phase));
+    for (let j = 0; j < L.length; j += 2) {
+      const i = L[j] * 3, d = k * L[j + 1];
+      pos[i] += nor[i] * d; pos[i + 1] += nor[i + 1] * d; pos[i + 2] += nor[i + 2] * d;
+    }
+  }
+  // bassin et épaules (mêmes repères que le coureur simple). ang = manivelle gauche : sin > 0 quand la jambe GAUCHE pousse.
+  // En danseuse le vélo penche à l'opposé de la jambe qui pousse et le coureur passe son poids au-dessus de cette jambe : dans le repère du vélo,
+  // bassin et épaules se décalent donc plus que le vélo ne penche, et les mains restant au guidon, un bras tire pendant que l'autre plie.
+  // Le bassin est le plus haut quand une jambe est tendue en bas, le plus bas au milieu de la poussée.
+  function mouvementCorps(ang, s, eff, tt, al) {
+    const sa = Math.sin(ang), assis = 1 - s, b = balancier(ang), A = amplitudeVelo(eff), haut = Math.cos(2 * (ang - 0.15));
+    const mv = {
+      bal: -sa * 0.006 * assis - b * (A * 1.05 + 0.012) * s,
+      hy: HY + 0.003 * assis * Math.sin(2 * ang) + (0.052 + 0.012 * haut) * s, hz: HZ - 0.15 * s,
+      sx: sa * 0.005 * assis - b * (A * 1.35 + 0.004) * s,
+      sy: 1.34 + (0.07 + 0.008 * haut) * s + 0.004 * Math.sin(tt * 3.2), sz: -0.18 - (0.02 * Math.min(eff, 1.3) + 0.04 * s),
+      torsion: 0.09 * b * s, tete: -b * A * 0.8 * s };      // épaules qui tournent un peu, tête qui reste droite
+    if (al) {
+      // les épaules montent avec la respiration ; petit déplacement sur la selle de temps en temps
+      mv.sy += (0.002 + 0.005 * al.souffle) * Math.sin(al.phase) - 0.004 * Math.sin(tt * 3.2);
+      mv.hz += 0.018 * al.cale; mv.sz += 0.008 * al.cale; mv.hy += 0.004 * Math.abs(al.cale);
+      // sprint : buste plus bas et plus en avant, qui plonge à chaque coup de pédale
+      mv.sy -= (0.018 + 0.014 * haut) * al.sp; mv.sz -= 0.035 * al.sp; mv.hz -= 0.015 * al.sp;
+      // fatigue : le dos s'affaisse, les épaules et la tête dodelinent au rythme des jambes
+      mv.bal -= sa * 0.006 * assis * al.fat; mv.sx += sa * 0.022 * assis * al.fat; mv.sy -= (0.022 + 0.007 * haut) * al.fat; mv.sz -= 0.012 * al.fat; mv.tete += sa * 0.07 * al.fat;
+    }
+    return mv;
+  }
+  const balancementVelo = (ang, s, eff) => -Math.sin(ang) * (0.005 + 0.012 * Math.max(0, (eff || 0) - 0.8)) * (1 - s) - balancier(ang) * amplitudeVelo(eff) * s;
+  // tout ce que demande M.poser() pour un corps réaliste ; rel : vélo de chrono, mains passées des prolongateurs aux cornes (0 à 1)
+  function optionsPose(g, rp, clm, groupe, s, mv, ang, eff, vir, mains, al) {
+    const pied = al ? doux01(al.pied) : 0;
+    const ch = [], pit = [];
+    for (let k = 0; k < 2; k++) {
+      const a = ang + k * Math.PI, inc = inclinaisonPied(a, eff, s), c = placeCheville(a, inc, CHEV_PED);
+      ch.push([(k ? 1 : -1) * 0.15, c[0], c[1]]); pit.push(inc);
+    }
+    const pedales = pit.slice();      // les pédales gardent leur inclinaison même quand le pied gauche les quitte
+    if (pied > 0.001) {      // pied gauche au sol (le vélo est penché de ce côté), en s'écartant pour sortir de la pédale
+      const sol = [-0.33, (CHEV_PED - 0.012 + 0.33 * Math.sin(PENCHE_ARRET)) / Math.cos(PENCHE_ARRET), rp.P2[1] - 0.15], arc = 4 * pied * (1 - pied);
+      ch[0] = ch[0].map((v, i) => v + (sol[i] - v) * pied);
+      ch[0][0] -= 0.05 * arc; ch[0][1] += 0.06 * arc; pit[0] *= 1 - pied;
+    }
+    // chrono : jamais debout sur les prolongateurs ; les mains passent sur les cornes dès qu'on se lève, et le buste se redresse
+    const leve = Math.min(1, Math.max(0, s / 0.5));
+    const rel = clm ? Math.max(groupe || 0, leve * leve * (3 - 2 * leve), pied) : 0;
+    let poignets = [[-rp.wx, rp.W2[0], rp.W2[1]], [rp.wx, rp.W2[0], rp.W2[1]]], mainD = clm ? [0, 0.4, -1] : [0, -0.25, -1], polesB = clm ? [[-0.3, -1, 0.25], [0.3, -1, 0.25]] : [[-0.7, -0.5, 0.15], [0.7, -0.5, 0.15]];
+    if (rel > 0.01) {
+      const cy = rp.coude[0] - 0.105, cz = rp.coude[1] - 0.15;
+      poignets = poignets.map((w, i) => [w[0] + ((i ? 0.2 : -0.2) - w[0]) * rel, w[1] + (cy + 0.03 - w[1]) * rel, w[2] + (cz + 0.05 - w[2]) * rel]);
+      mainD = [0, 0.4 - 0.75 * rel, -1]; polesB = [[-0.3 - 0.4 * rel, -1 + 0.5 * rel, 0.25 - 0.1 * rel], [0.3 + 0.4 * rel, -1 + 0.5 * rel, 0.25 - 0.1 * rel]];
+    }
+    // debout : coudes plus ouverts, ils plient librement
+    if (s > 0.01) polesB = polesB.map((v, i) => [v[0] + ((i ? 0.95 : -0.95) - v[0]) * s, v[1] + (-0.3 - v[1]) * s, v[2] + (0.3 - v[2]) * s]);
+    // guidon de route : haut du cintre ou bas du cintre (repère du cintre dessiné par outils/blender_velos.py, placé par placerVeloDetaille)
+    let haut = 0, bas = 0, paume = null;
+    if (mains && !clm) {
+      haut = mains.h * mains.h * (3 - 2 * mains.h); bas = mains.b * mains.b * (3 - 2 * mains.b);
+      const cy = rp.cintre[0] - 0.034, cz = rp.cintre[1] + 0.032, base = Math.max(0, 1 - haut - bas);
+      const detour = 0.14 * (haut * (1 - haut) + bas * (1 - bas));      // la main passe à côté du guidon, pas à travers
+      poignets = poignets.map((w, i) => {
+        const sg = i ? 1 : -1, T = [sg * rp.wx * 0.52, cy + 0.04, cz + 0.118], B = [sg * (rp.wx + 0.014), cy - 0.06, cz + 0.058];
+        const p = [0, 1, 2].map((k) => w[k] * base + T[k] * haut + B[k] * bas);
+        p[0] += sg * detour; p[1] += detour * 0.5;
+        return p;
+      });
+      mainD = [0, -0.25 * base - 0.32 * haut - 0.5 * bas, -1];
+      paume = [-1, 1].map((sg) => [-sg * (0.35 * base + 0.12 * haut + 0.96 * bas), -0.94 * base - 0.99 * haut - 0.25 * bas, 0]);
+      polesB = polesB.map((v, i) => [v[0] + (i ? 1 : -1) * (0.1 * haut - 0.15 * bas), v[1], v[2] + 0.2 * bas]);
+    }
+    const P2 = [mv.bal - 0.07 * pied, rp.P2[0] + mv.hy - HY - 0.02 * pied, rp.P2[1] + mv.hz - HZ - 0.11 * pied];      // à l'arrêt : debout devant la selle, buste redressé
+    // buste plus relevé les mains en haut du cintre, plus plongé les mains en bas (encore plus debout au sprint, sinon les bras sont trop courts)
+    const N2 = [mv.sx, rp.N2[0] + mv.sy - 1.34 + (clm ? 0.07 * s : 0) + 0.04 * haut - (0.085 + 0.12 * s) * bas, rp.N2[1] + mv.sz + 0.18 + (clm ? 0.03 * s : 0) + 0.025 * haut - (0.012 + 0.04 * s) * bas];
+    N2[0] -= 0.05 * pied; N2[1] += (clm ? 0.21 : 0.1) * pied; N2[2] -= (clm ? -0.02 : 0.04) * pied;
+    // le buste garde sa longueur quelle que soit la position (sinon il se tassait en danseuse)
+    const L0 = Math.hypot(rp.N2[0] - rp.P2[0], rp.N2[1] - rp.P2[1]), dy = N2[1] - P2[1], dz = N2[2] - P2[2], k = L0 / (Math.hypot(dy, dz) || L0);
+    N2[1] = P2[1] + dy * k; N2[2] = P2[2] + dz * k;
+    return { genre: g, g: 1.0, bassin: clm ? 0.45 : 0.25, P2, N2, pitch: pit, pedales, cheville: ch,
+      poignet: poignets, mainDir: mainD, teteDir: [mv.tete + (vir ? 0.55 * Math.sin(vir.r) : 0), clm ? 0.88 : 0.9,
+        (clm ? -0.48 : -0.43) * (1 - 0.45 * pied) - (al ? 0.07 * al.sp + al.fat * (0.17 + 0.05 * Math.sin(2 * ang)) + 0.3 * al.bas : 0)], torsion: mv.torsion, regard: (vir ? vir.regard : 0) + (al ? al.yaw : 0),
+      paume: paume || (clm && rel < 0.5 ? [[0.92, -0.3, 0.2], [-0.92, -0.3, 0.2]] : [[0.35, -0.94, 0], [-0.35, -0.94, 0]]),
+      polesJambe: [[-0.16, 0.05, -1], [0.16, 0.05, -1]], polesBras: polesB };
+  }
   const reglagesPos = {};
   function reglagePosition(g, J, clm) {
     const cle = g + (clm ? "|clm" : "");
@@ -3748,7 +4278,8 @@ function jeterCoureur(c) {
     const rad = Math.PI / 180, L = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
     const a = L(J.H, J.K), b = L(J.K, J.A), d = Math.sqrt(a * a + b * b - 2 * a * b * Math.cos(AP.genou * rad));
     // hanche sur l'axe du tube de selle (74°, 78° en chrono), à la distance d de la cheville quand la pédale est en bas
-    const uy = Math.sin(AP.selle * rad), uz = Math.cos(AP.selle * rad), py = BBY - (BBY - R_MAN + CHEV_PED), pz = BBZ - (BBZ + 0.075);
+    const bas = placeCheville(Math.PI, inclinaisonPied(Math.PI, 0.75, 0), CHEV_PED);
+    const uy = Math.sin(AP.selle * rad), uz = Math.cos(AP.selle * rad), py = BBY - bas[0], pz = BBZ - bas[1];
     const B = py * uy + pz * uz, t = -B + Math.sqrt(B * B - (py * py + pz * pz - d * d));
     const H2 = [BBY + t * uy, BBZ + t * uz];                                    // [y, z]
     const P2 = [H2[0] - (J.H[1] - J.P[1]), H2[1] - (J.H[2] - J.P[2])];
@@ -4076,12 +4607,12 @@ function jeterCoureur(c) {
     return m;
   }
 
-  function majModele(bal, hy, hz, sx, sy, sz, tc) {
-    if (corpsReel()) majModeleH(bal, hy, hz, sx, sy, sz, tc); else poserVelo(null);
+  function majModele(mv, s, eff, tc, vir, mains, al) {
+    if (corpsReel()) majModeleH(mv, s, eff, tc, vir, mains, al); else poserVelo(null);
   }
 
   // corps réaliste (homme ou femme) : à taille réelle (g = 1), tête posée sur le cou
-  function majModeleH(bal, hy, hz, sx, sy, sz, tc) {
+  function majModeleH(mv, s, eff, tc, vir, mains, al) {
     const mo = corps.modeleH;
     const g = genre === "femme" && ModeleF ? "femme" : "homme", M = g === "femme" ? ModeleF : ModeleH;
     try {
@@ -4091,33 +4622,19 @@ function jeterCoureur(c) {
         u.uTexPeau.value = texC(f ? "peauF" : "peauH"); u.uTexOmbre.value = texC(f ? "ombreF" : "ombreH");
         mo.visage.mats[0].visible = mo.visage.mats[2].visible = !f; mo.visage.mats[1].visible = mo.visage.mats[3].visible = f;
       }
-      const ch = [], pit = [];
-      for (let k = 0; k < 2; k++) {
-        const sg = k ? 1 : -1, ang = angleMan + k * Math.PI;
-        ch.push([sg * 0.15, BBY + R_MAN * Math.cos(ang) + CHEV_PED, BBZ - R_MAN * Math.sin(ang) + 0.075]);   // cheville au-dessus de la pédale (semelle sur la pédale)
-        pit.push(-0.06 - 0.24 * Math.sin(ang - 0.1));
-      }
-      // position réglée d'après les angles de l'étude posturale ; le balancement, l'effort et la danseuse s'y ajoutent
+      // position réglée d'après les angles de l'étude posturale ; le pédalage, l'effort et la danseuse s'y ajoutent (optionsPose)
       const dv = defVelo(), clm = !!(dv && dv.clm);
       const rp = reglagePosition(g, M.sets[g].j, clm);
       // vélo de chrono en groupe : mains qui glissent des prolongateurs vers les cornes du guidon (malus calculé dans js/parcours-physique.js)
-      const rel = clm && typeof Aero !== "undefined" ? Aero.reg.groupe || 0 : 0;
-      let poignets = [[-rp.wx, rp.W2[0], rp.W2[1]], [rp.wx, rp.W2[0], rp.W2[1]]], mainD = clm ? [0, 0.4, -1] : [0, -0.25, -1], polesB = clm ? [[-0.3, -1, 0.25], [0.3, -1, 0.25]] : [[-0.7, -0.5, 0.15], [0.7, -0.5, 0.15]];
-      if (rel > 0.01) {
-        const cy = rp.coude[0] - 0.105, cz = rp.coude[1] - 0.15, k = rel;
-        poignets = poignets.map((w, i) => [w[0] + ((i ? 0.2 : -0.2) - w[0]) * k, w[1] + (cy + 0.03 - w[1]) * k, w[2] + (cz + 0.05 - w[2]) * k]);
-        mainD = [0, 0.4 - 0.75 * k, -1]; polesB = [[-0.3 - 0.4 * k, -1 + 0.5 * k, 0.25 - 0.1 * k], [0.3 + 0.4 * k, -1 + 0.5 * k, 0.25 - 0.1 * k]];
-      }
+      const pose = optionsPose(g, rp, clm, clm && typeof Aero !== "undefined" ? Aero.reg.groupe || 0 : 0, s, mv, angleMan, eff, vir, dv ? mains : null, al);
       poserVelo(rp);
-      corps.cam = [sx, rp.N2[0] + sy - 1.34 + 0.09, rp.N2[1] + sz + 0.18 + 0.09];      // caméra « action cam » : sur le torse, au pied du cou de ce corps
-      // chrono : bassin plus basculé, mains jointes tournées l'une vers l'autre, coudes vers le bas (sur les manchettes), tête relevée pour voir la route
-      const info = M.poser({ genre: g, g: 1.0, bassin: clm ? 0.45 : 0.25, P2: [bal, rp.P2[0] + hy - HY, rp.P2[1] + hz - HZ], N2: [sx, rp.N2[0] + sy - 1.34, rp.N2[1] + sz + 0.18], pitch: pit, cheville: ch,
-        poignet: poignets, mainDir: mainD, teteDir: clm ? [0, 0.88, -0.48] : [0, 0.9, -0.43],
-        paume: clm && rel < 0.5 ? [[0.92, -0.3, 0.2], [-0.92, -0.3, 0.2]] : [[0.35, -0.94, 0], [-0.35, -0.94, 0]],
-        polesJambe: [[-0.16, 0.05, -1], [0.16, 0.05, -1]], polesBras: polesB }, mo.posA.array, mo.norA.array);
-      if (info.tete) exprimer(g, M, info.tete.R, mo.posA.array, effort, temps * 5.5, temps, 0);
+      corps.cam = [pose.N2[0], pose.N2[1] + 0.09, pose.N2[2] + 0.09 - (g === "femme" ? 0.01 : 0.05) * s];      // caméra « action cam » : sur le torse, au pied du cou de ce corps
+      const info = M.poser(pose, mo.posA.array, mo.norA.array);
+      if (al) respirer(g, M, mo.posA.array, mo.norA.array, al);
+      if (info.tete) exprimer(g, M, info.tete.R, mo.posA.array, Math.max(effort, al && al.fat > 0.05 ? 0.6 + 0.5 * al.fat : 0), al ? al.phase : temps * 5.5, temps, 0);
       mo.matCorps.userData.u.uFace.value.set(M.sets[g].j.Ey[1], M.sets[g].j.Ey[2], BOUCHE[g]);
-      mo.matCorps.userData.u.uRouge.value = Math.min(1, Math.max(0, (effort - 0.6) / 0.5));
+      reglerPeau(mo.matCorps.userData.u, M, g, al, angleMan, effort, (effort - 0.6) / 0.5);
+      reglerCeinture(mo.matCorps.userData.u, M, g, mo.posA.array);
       mo.posA.needsUpdate = true; mo.norA.needsUpdate = true;
       // casque, lunettes et cheveux suivent la nouvelle tête : les lunettes se posent sur les yeux
       const t = info.tete;
@@ -4150,7 +4667,7 @@ function jeterCoureur(c) {
           const cl = corps.chevL[g] || (corps.chevL[g] = construireCheveuxLongs(g));
           cl.grp.position.copy(corps.tete.position); cl.grp.quaternion.copy(corps.tete.quaternion); cl.grp.scale.copy(corps.tete.scale);
           const u = matMeches.userData.u;
-          u.uBal.value.set(0.018 * Math.sin(angleMan - 0.7), 0.006 * Math.sin(2 * angleMan));   // balancement au rythme du pédalage
+          reglerCheveux(matMeches, cl.grp.quaternion, al, angleMan);
           u.uCasque.value = apparence.casque ? 1 : 0;
         }
       }
@@ -4158,18 +4675,10 @@ function jeterCoureur(c) {
   }
 
   // s : 0 = assis, 1 = en danseuse ; effort : puissance / FTP lissée
-  function animerCycliste(s, effort, dtemps) {
+  function animerCycliste(s, effort, dtemps, vir, mains, al) {
     roueAv.rotation.x = -angleRoue;
     roueAr.rotation.x = -angleRoue;
-    const sinA = Math.sin(angleMan);
-    // bassin : monte, avance et se balance d'un côté à l'autre en danseuse ; petit rebond en position assise
-    const rebond = (1 - s) * 0.008 * Math.sin(2 * angleMan) + s * 0.025 * Math.abs(sinA);
-    const hy = HY + 0.085 * s + rebond;
-    const hz = HZ - 0.13 * s;
-    const bal = (0.012 + 0.035 * s) * sinA;                  // balancement latéral du bassin
-    // épaules : se penchent vers l'avant avec l'effort, balancier inverse du bassin
-    const penche = 0.02 * Math.min(effort, 1.3) + 0.04 * s;
-    const sx = -bal * 0.9 + 0.012 * s * sinA, sy = 1.34 + 0.09 * s + 0.004 * Math.sin(dtemps * 3.2), sz = -0.18 - penche;
+    const mv = mouvementCorps(angleMan, s, effort, dtemps, al), { bal, hy, hz, sx, sy, sz } = mv;
     corps.cam = [sx, sy + 0.05, sz + 0.02];
     corps.bassin.position.set(bal, hy, hz);
     placerTube(corps.torse, bal, hy + 0.02, hz, sx, sy + 0.01, sz);
@@ -4205,7 +4714,7 @@ function jeterCoureur(c) {
       b.delto.position.set(ex, ey, ez);
       b.main.position.set(mx, my, mz - 0.02);
     }
-    if (apparence.realiste !== false && corps.modeleH) majModele(bal, hy, hz, sx, sy, sz, [hx, hy2, hz2]);
+    if (apparence.realiste !== false && corps.modeleH) majModele(mv, s, effort, [hx, hy2, hz2], vir, mains, al);
     // jambes
     for (let k = 0; k < 2; k++) {
       const j = jambes[k], sg = k ? 1 : -1;
@@ -4213,9 +4722,9 @@ function jeterCoureur(c) {
       const xp = sg * 0.15;
       const pz = BBZ - R_MAN * Math.sin(ang), py = BBY + R_MAN * Math.cos(ang);
       const hx = bal + sg * 0.09;
-      // cheville : légèrement derrière et au-dessus de l'axe de la pédale ; pointe vers le bas à la descente, vers le haut au retour
-      const pitch = -0.06 - 0.24 * Math.sin(ang - 0.1);
-      const ax = xp, ay = py + 0.10, az = pz + 0.075;
+      // cheville : derrière et au-dessus de l'axe de la pédale, elle tourne avec la semelle
+      const pitch = inclinaisonPied(ang, effort, s), che = placeCheville(ang, pitch, 0.10);
+      const ax = xp, ay = che[0], az = che[1];
       const c = plier(hx, hy, hz, ax, ay, az, LJ, LJ, sg * 0.16, 0.05, -1);
       const ge = genre === "femme" ? 1.08 : 1;
       placerPiece(j.cuisse, hx, hy, hz, c[0], c[1], c[2], 0, 0.74);
@@ -4228,7 +4737,7 @@ function jeterCoureur(c) {
       placerTube(j.manivelle, sg * 0.08, BBY, BBZ, xp, py, pz);
       j.pedale.position.set(xp, py, pz);
       if (veloActif) { const pe = veloActif.pedales[k]; pe.position.set(sg * 0.147, py, pz); pe.rotation.x = pitch; veloActif.G.pedalier.rotation.x = -angleMan; }
-      j.chaussure.position.set(xp, py + 0.05, pz - 0.04);
+      j.chaussure.position.set(xp, py + 0.05 * Math.cos(pitch) + 0.04 * Math.sin(pitch), pz + 0.05 * Math.sin(pitch) - 0.04 * Math.cos(pitch));
       j.chaussure.rotation.set(pitch, 0, 0);
     }
   }
@@ -4269,7 +4778,7 @@ function jeterCoureur(c) {
     if (corps.chevL) for (const k in corps.chevL) {
       const cl = corps.chevL[k];
       cl.grp.visible = H && h && k === gR;
-      cl.mi.visible = a.coiffure === "mi-long"; cl.queue.visible = a.coiffure === "queue"; cl.chignon.visible = a.coiffure === "chignon" && !c;
+      cl.mi.visible = a.coiffure === "mi-long"; cl.queue.visible = a.coiffure === "queue"; cl.chignon.visible = a.coiffure === "chignon";
     }
     if (H) corps.chignon.visible = corps.queue.visible = false;
   }
@@ -6709,6 +7218,7 @@ function jeterCoureur(c) {
   // (v99) temps passé dans chaque partie de l'image (moyenne glissante, en ms) : monde3d.profil()
   const PROF = { terrain: 0, coureurs: 0, cycliste: 0, camera: 0, decor: 0, rendu: 0, total: 0 };
   const marque = (k, t0) => { const t = performance.now(); PROF[k] += (t - t0 - PROF[k]) * 0.05; return t; };
+  let posCam = null;
   function dessiner(e) {
     let tp = derniereImage3D = performance.now();
     const tDebut = tp;
@@ -6718,7 +7228,7 @@ function jeterCoureur(c) {
     const dt = Math.min(Math.max(e.dt || 0.016, 0.001), 0.1);
     temps += dt;
     uVeg.uTemps.value = temps; Effets3D.air.uAirT.value = temps % 3600;
-    if (Math.abs(e.distance - dVisible) > 40) dVisible = e.distance;
+    if (Math.abs(e.distance - dVisible) > 40) { dVisible = e.distance; monAllure = null; }      // saut : nouvelle sortie, retour au départ
     else dVisible += (e.distance - dVisible) * (1 - Math.exp(-dt * 18));
     const d = dVisible;
     const base = Math.floor(d / PAS);
@@ -6748,8 +7258,12 @@ function jeterCoureur(c) {
     const pente = Math.atan((alt3d(da + 3) - alt3d(da - 3) + rampeH(da + 3) - rampeH(da - 3)) / 6);
     cycliste.position.set(_p[0] + Math.cos(h) * u, y, _p[1] + Math.sin(h) * u);
     // léger balancement du vélo en rythme du pédalage, plus fort quand l'effort monte
-    const roulis = cad > 0 ? Math.sin(angleMan) * (0.012 + 0.03 * Math.max(0, effort - 0.6) + 0.09 * stand) : 0;
+    suivreVirage(monVirage, da, vit, dt);
+    if (!monAllure) monAllure = etatAllure();
+    angleMan = suivreAllure(monAllure, angleMan, cad, vit, ratio, monVirage, rampeH(da) > 0.01, dt);
+    const roulis = (cad > 0 ? balancementVelo(angleMan, stand, effort) : 0) + monVirage.r + PENCHE_ARRET * doux01(monAllure.pied);
     cycliste.rotation.set(pente, -h, roulis);
+    if (monContact) monContact.rotation.z = -roulis;      // l'ombre au sol reste à plat
     tp = marque("cycliste", tp);
     if (ia.length) majIA(e, dt, d);
     tp = marque("coureurs", tp);
@@ -6757,9 +7271,13 @@ function jeterCoureur(c) {
     try { majRampe3d(d); } catch (err) { /* idem pour la rampe */ }
     try { majPortiques(d); } catch (err) { /* idem pour les portiques des segments */ }
     const pctPente = Math.tan(pente) * 100;
-    const cibleDanseuse = vit > 1 ? Math.max(Math.min(1, Math.max(0, (ratio - 1.05) / 0.3)), Math.min(1, Math.max(0, (pctPente - 6.5) / 3)) * (ratio > 0.5 ? 1 : 0)) : 0;
-    stand += (cibleDanseuse - stand) * (1 - Math.exp(-dt * 2.2));
-    animerCycliste(stand, effort, temps);
+    if (!maDanseuse) maDanseuse = etatDanseuse(20);
+    stand = danseuse(maDanseuse, ratio, pctPente, cad, vit, dt);
+    if (!mesMains) { mesMains = etatMains(); mesMains.lent = 1; }
+    choisirMains(mesMains, ratio, pctPente, vit, stand > 0.2, !!(e.peloton && e.peloton.some((q) => q && Math.abs(q.d - e.distance) < 8)), dt);
+    const aCote = e.peloton && e.peloton.find((q) => q && Math.abs(q.d - e.distance) < 3);
+    suivreVie(monAllure, ratio, e.coeur || 0, vit, stand, monVirage, aCote ? Math.sign(aCote.voie - u) : 0, dt);
+    animerCycliste(stand, effort, temps, monVirage, mesMains, monAllure);
     majPoussiere(dt, vit, effort, stand, cycliste.position.x, cycliste.position.y, cycliste.position.z, h);
 
     // caméra derrière et au-dessus, qui suit la route
@@ -6791,13 +7309,15 @@ function jeterCoureur(c) {
     if (V.torse && corps.cam) {     // caméra fixée sur le torse : on voit les bras, le guidon et l'avant du vélo
       // (la tête du nouveau corps est masquée ; vu de l’intérieur, le buste est invisible) ; femme : caméra un peu plus en avant, devant son cou
       const lc = genre === "femme" && corpsReel() ? [corps.cam[0], corps.cam[1] + 0.01, corps.cam[2] - 0.06] : corps.cam;
-      const fxv = Math.sin(h), fzv = -Math.cos(h), rx = Math.cos(h), rz = Math.sin(h);
-      const sp = Math.sin(pente), cp = Math.cos(pente);
-      const wx = cycliste.position.x + rx * lc[0] + fxv * (-lc[2]);
-      const wz = cycliste.position.z + rz * lc[0] + fzv * (-lc[2]);
-      const wy = cycliste.position.y + lc[1] * cp + (-lc[2]) * sp + secY;
+      // la caméra suit tout le vélo, balancement compris (sans lui, elle se retrouvait dans le bras en danseuse)
+      const fxv = Math.sin(h), fzv = -Math.cos(h);
+      cycliste.updateMatrixWorld();
+      if (!posCam) posCam = new T.Vector3();
+      posCam.set(lc[0], lc[1], lc[2]).applyMatrix4(cycliste.matrixWorld);
+      const wx = posCam.x, wy = posCam.y + secY, wz = posCam.z;
       camera.position.set(wx, wy, wz);
-      LT[0] = wx + fxv * 12; LT[1] = wy + 12 * Math.tan(pente) - 12 * 0.45 + secR * 40; LT[2] = wz + fzv * 12;
+      LT[0] = wx + fxv * 12; LT[1] = wy + 12 * Math.tan(pente) - 12 * (0.45 + 0.22 * stand) + secR * 40;   // en danseuse le regard descend un peu : mains et compteur restent visibles
+      LT[2] = wz + fzv * 12;
     }
 
     majCompteur(!!V.torse);
@@ -6812,6 +7332,7 @@ function jeterCoureur(c) {
       LT[0] = bx + (LT[0] - bx) * e; LT[1] = by + (LT[1] - by) * e; LT[2] = bz + (LT[2] - bz) * e;
     }
     camera.lookAt(LT[0], LT[1], LT[2]);
+    if (V.torse && corps.cam) camera.rotateZ(0.6 * monVirage.r);      // vue guidon : l'image penche un peu avec le vélo
 
     tp = marque("camera", tp);
     // lumière et ombres : la zone d'ombre suit le cycliste, un peu vers l'avant

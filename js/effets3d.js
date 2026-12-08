@@ -306,7 +306,7 @@ const Effets3D = (function () {
     "  vec3 r = posT(vUv + vec2(uPas.x, 0.0)) - P, l = P - posT(vUv - vec2(uPas.x, 0.0));",
     "  vec3 h = posT(vUv + vec2(0.0, uPas.y)) - P, b = P - posT(vUv - vec2(0.0, uPas.y));",
     "  vec3 N = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(h.z) < abs(b.z) ? h : b));",
-    "  float rayon = 0.75, rEcran = min(rayon * uProj[1][1] * 0.5 / dist, 0.12);",
+    "  float rayon = mix(0.14, 0.75, smoothstep(5.0, 16.0, dist)), rEcran = min(rayon * uProj[1][1] * 0.5 / dist, 0.12);   // (v110) petit rayon de près : sinon le cadre « ombrait » la jambe 30 cm derrière (taches)",
     "  float a0 = 6.2832 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))) + uGrain), occ = 0.0;",
     "  for (int i = 0; i < 12; i++) {",
     "    float k = (float(i) + 0.6) / 12.0, a = a0 + float(i) * 2.39996;",

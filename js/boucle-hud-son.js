@@ -903,6 +903,7 @@ function boucle3D() {
       canvas: $("monde3d"), dt: dt, distance: rp ? rp.d : balade.distance + extrapole,
       vitesse: rp ? rp.v : balade.enCours ? balade.vitesse : 0, cadence: rp ? rp.c : balade.enCours ? balade.cadence : 0,
       ratio: rp ? rp.ratio : balade.enCours ? (balade.ratio || 0) : 0,
+      coeur: ((rp ? rp.fc : fcActuelle()) || 0) / fcmax(),      // respiration de l'avatar
       peloton: rp ? rp.peloton : donnees3D(t)
     });
     Perf.image(dt * 1000);                                // (v99) régulateur de performance
