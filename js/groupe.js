@@ -20,7 +20,7 @@ const Groupe = (function () {
 
   function monEtat() {
     const a = lireApparence(), id = a.velo && a.velo !== "simple" ? a.velo : "madone";
-    return { k: "etat", id: monId, nom: nom(), monde: mondeActifId || "", jeu: !$("world-jeu").hidden,
+    return { k: "etat", id: monId, nom: nom(), monde: mondeActifId || "", jeu: !$("world-jeu").hidden && !(typeof Ghost !== "undefined" && Ghost.actif),   // (v116) en Ghost on ne se montre pas aux amis,
       d: balade.distance, v: balade.enCours ? balade.vitesse : 0, cad: balade.enCours ? balade.cadence || 0 : 0, w: balade.enCours ? Math.round((balade.ratio || 0) * ftp()) : 0,
       kg: parseFloat($("poids").value) || 75, ratio: balade.ratio || 0.7, fin: monFin,
       vent: hote ? [Aero.v.dir, Aero.v.vit] : null,
