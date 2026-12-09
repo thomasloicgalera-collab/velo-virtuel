@@ -1448,7 +1448,21 @@ function majEtatDecor() {
   el.textContent = m.statut === "chargement" ? "Décor : téléchargement en cours… " + Math.round((m.prog || 0) * 100) + " %" : m.statut === "erreur" ? "Décor non chargé (retour au choix des mondes, puis ⟳)" :
     m.statut === "partiel" ? "Décor incomplet" + (m.osm && m.osm.manques && m.osm.manques.length ? " (manque : " + m.osm.manques.join(", ") + ") — ⟳ dans « Changer de monde »" : "") : m.statut === "attente" ? "Décor en attente…" : "";
 }
-function majTuileMonde(m) { majEtatDecor(); if (!$("world-choix").hidden) rendreTuilesMondes(); }
+// (v118) la liste des parcours n'est reconstruite qu'une fois par seconde au plus, et jamais pendant qu'on la fait défiler (elle remontait toute seule)
+let tuilesDerniere = 0, tuilesTimer = null, defileDernier = 0;
+document.addEventListener("scroll", () => { defileDernier = Date.now(); }, true);
+document.addEventListener("wheel", () => { defileDernier = Date.now(); }, { capture: true, passive: true });
+function majTuileMonde(m) {
+  majEtatDecor();
+  if ($("world-choix").hidden || tuilesTimer) return;
+  const t = Date.now();
+  tuilesTimer = setTimeout(() => {
+    tuilesTimer = null;
+    if (Date.now() - defileDernier < 500) { majTuileMonde(); return; }
+    tuilesDerniere = Date.now();
+    if (!$("world-choix").hidden) rendreTuilesMondes();
+  }, Math.max(0, tuilesDerniere + 1000 - t, defileDernier + 500 - t));
+}
 let mondeChoisiId = null;   // monde sélectionné sur la page d'accueil (lancé par « C'est parti »)
 /* (v96) difficulté d'un parcours : D+ (1 point par 100 m) et distance (1 point par 10 km) ; tri des tuiles par CSS (order) selon la liste #ac-tri */
 function difficulteRoute(r) {
@@ -1461,6 +1475,10 @@ function ordreTuile(m, r) {
 }
 function rendreTuilesMondes() {
   const cont = $("tuiles-mondes");
+  // (v118) la liste est reconstruite à chaque avancée d'un téléchargement : on garde la hauteur et la position de défilement, sinon elle remontait en haut pendant qu'on la faisait défiler
+  const defiles = [];
+  for (let el = cont; el; el = el.parentElement) if (el.scrollTop > 0) defiles.push([el, el.scrollTop]);
+  cont.style.minHeight = cont.offsetHeight + "px";
   cont.innerHTML = "";
   for (const m of MONDES) {
     const r = m.route || routeTest();
@@ -1510,6 +1528,9 @@ function rendreTuilesMondes() {
     if (m.synth) dessinerTuileSynth(t.querySelector("canvas"), m); else if (m.route) dessinerTuileGeo(t.querySelector("canvas"), m); else dessinerTuileMonde(t.querySelector("canvas"), m);
   }
   if (typeof majResumeChoix === "function") majResumeChoix();   // page d'accueil (js/accueil.js)
+  const remettre = () => defiles.forEach((d) => { d[0].scrollTop = d[1]; });
+  remettre();
+  setTimeout(() => { cont.style.minHeight = ""; remettre(); }, 0);   // après le filtre de catégories (observateur de js/accueil.js)
 }
 function relancer(el, classe) { el.classList.remove(classe); void el.offsetWidth; el.classList.add(classe); }
 function entrerMonde(id, tuile) {
