@@ -1538,3 +1538,14 @@ body.course-plein #world-jeu .monde { height: 100vh; height: 100dvh; min-height:
 .choix-gravel[hidden], .choix-gravel [hidden] { display: none; }
 /* (v115) encart de course : une ligne sans pastille de couleur (conseil, distance, énergie) prend toute la largeur ; avant, son texte se chevauchait */
 #hz-peloton .pl > b:first-child { grid-column: 1 / 3; }
+
+/* (v116) mode Ghost : promenade libre sur le parcours */
+.ghost-barre { position: absolute; z-index: 25; left: 50%; bottom: 21%; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding: 8px 12px; border-radius: 14px; background: rgba(14,18,26,.88); border: 1px solid rgba(255,255,255,.15); max-width: 96%; }
+.ghost-barre b { color: #8fd3ff; }
+.ghost-barre input[type=range] { width: 22vw; min-width: 120px; }
+.ghost-barre input[type=number] { width: 6em; }
+.ghost-barre #ghost-info, .ghost-barre small { color: #c3cdd9; font-size: .8em; }
+.ghost-barre small { flex-basis: 100%; text-align: center; opacity: .8; }
+.ghost-vit { display: inline-flex; gap: 2px; }
+.ghost-vit button.choisi { background: var(--accent); border-color: var(--accent); color: #fff; }
+#world-jeu.ghost .btn-balade-x, #world-jeu.ghost .btn-terminer-x, #world-jeu.ghost .btn-abandon-x { display: none !important; }

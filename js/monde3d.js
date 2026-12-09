@@ -7574,7 +7574,7 @@ function jeterCoureur(c) {
       secY = f * (0.004 * Math.sin(temps * 31) + 0.0035 * Math.sin(temps * 17 + 1)) + 0.004 * Math.sin(angleMan * 2) * (cad > 0 ? 1 : 0);
       secR = f * 0.0025 * Math.sin(temps * 23);
     }
-    const fovV = V.fov || 58;
+    const fovV = e.libre ? 70 : (V.fov || 58);
     if (camera.fov !== fovV) { camera.fov = fovV; camera.updateProjectionMatrix(); }
     const ucam = V.torse ? u : uc;                                      // vue guidon : la caméra reste sur le vélo
     camera.position.set(_p[0] + Math.cos(hc) * (ucam + V.side), alt3d(dc) + rampeH(dc) + V.up + secY, _p[1] + Math.sin(hc) * (ucam + V.side));
@@ -7602,6 +7602,16 @@ function jeterCoureur(c) {
       LT[2] = wz + fzv * 12;
     }
 
+    const lib = e.libre || null;          // (v116) mode Ghost : caméra libre repérée par rapport à la route (écart, hauteur, cap, inclinaison)
+    cycliste.visible = !(lib && lib.cache);
+    if (lib) {
+      const hg = cap(d), cpi = Math.cos(lib.pitch), rr = Math.sin(lib.yaw) * cpi, ff = Math.cos(lib.yaw) * cpi;
+      posChemin(d, _p);
+      camera.position.set(_p[0] + Math.cos(hg) * lib.x, alt3d(d) + lib.y, _p[1] + Math.sin(hg) * lib.x);
+      LT[0] = camera.position.x + (Math.cos(hg) * rr + Math.sin(hg) * ff) * 20; LT[1] = camera.position.y + Math.sin(lib.pitch) * 20; LT[2] = camera.position.z + (Math.sin(hg) * rr - Math.cos(hg) * ff) * 20;
+      introT = INTRO_DUR;
+    }
+
     majCompteur(!!V.torse);
 
     // arrivée dans le monde : la caméra descend d'une vue aérienne jusqu'à la vue choisie
@@ -7621,7 +7631,7 @@ function jeterCoureur(c) {
     if (lumiere.castShadow) {
       const dm = d + 22, hm = cap(dm);
       posChemin(dm, _q);
-      const tx = _q[0] + Math.cos(hm) * u, tz = _q[1] + Math.sin(hm) * u, ty = alt3d(dm);
+      const tx = lib ? camera.position.x : _q[0] + Math.cos(hm) * u, tz = lib ? camera.position.z : _q[1] + Math.sin(hm) * u, ty = lib ? camera.position.y - 2 : alt3d(dm);
       const dr = Math.hypot(SUN.x, SUN.z) || 1, rx = SUN.z / dr, rz = -SUN.x / dr, hx = SUN.y * rz, hy = SUN.z * rx - SUN.x * rz, hz = -SUN.y * rx;   // deux axes en travers du soleil
       const pas = 190 / lumiere.shadow.mapSize.x, a = tx * rx + tz * rz, b = tx * hx + ty * hy + tz * hz;
       const da = Math.round(a / pas) * pas - a, db = Math.round(b / pas) * pas - b;

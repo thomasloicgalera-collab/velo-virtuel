@@ -341,6 +341,7 @@
             <div class="ac-depart">
           <div class="accueil-resume"><b id="resume-choix-titre"></b><span id="resume-choix-detail"></span></div>
           <button type="button" class="plein cest-parti" id="btn-cest-parti">C’est parti <span aria-hidden="true">▶</span></button>
+          <button type="button" class="petit" id="btn-ghost-accueil" title="Ouvre le parcours choisi en promenade libre, sans rouler ni rien enregistrer">👻 Explorer en Ghost</button>
         </div>
           </div>
           <div class="rappel-sauve" id="rappel-sauvegarde" role="status" hidden><span></span><button type="button" class="plein petit" data-sauve="oui">Sauvegarder maintenant</button><button type="button" class="petit" data-sauve="plus-tard">Plus tard</button></div>
@@ -420,6 +421,7 @@
             <button type="button" class="ic ic-hud" id="btn-hud" title="Choisir ce qui s'affiche à l'écran">HUD</button>
             <button type="button" class="ic ic-cpt" id="btn-compteur" title="Page suivante du compteur (touche C)">Compteur</button>
             <button type="button" class="ic ic-photo" id="btn-photo" title="Prendre une photo de la sortie (touche P)">📷 Photo</button>
+            <button type="button" class="ic ic-ghost" id="btn-ghost" title="Se promener librement sur le parcours pour repérer les défauts (touche O)">👻 Ghost</button>
             <button type="button" class="ic ic-plein" id="btn-plein-ecran">Plein écran</button>
             <label class="ic ic-vue choix-camera" title="Touche V pour changer de caméra">Vue&nbsp;: <select id="vue-camera">
               <option value="arriere" selected>Derrière</option>
@@ -480,6 +482,17 @@
           <span class="revoir-vit"><button type="button" data-x="1">×1</button><button type="button" data-x="4">×4</button><button type="button" data-x="16">×16</button><button type="button" data-x="60">×60</button></span>
           <input type="range" id="revoir-pos" min="0" max="1000" value="0" aria-label="Moment de la sortie"><span id="revoir-t">0:00</span>
           <button type="button" id="revoir-quitter" class="plein">Quitter</button>
+        </div>
+        <div class="ghost-barre" id="ghost-barre" hidden>
+          <b>👻 Ghost</b>
+          <span class="ghost-vit"><button type="button" data-i="0">Lent</button><button type="button" data-i="1">Normal</button><button type="button" data-i="2">Rapide</button><button type="button" data-i="3">Très rapide</button></span>
+          <input type="range" id="ghost-pos" min="0" max="1000" value="0" aria-label="Position sur le parcours">
+          <label>km <input type="number" id="ghost-km" min="0" step="0.05"></label>
+          <label><input type="checkbox" id="ghost-cycliste"> Cycliste</label>
+          <button type="button" id="ghost-copier" title="Copie le parcours, le km et la vue pour décrire un défaut">Copier la position</button>
+          <button type="button" id="ghost-quitter" class="plein">Quitter</button>
+          <span id="ghost-info"></span>
+          <small>Z Q S D ou flèches : se déplacer · E monter · C descendre · Maj : ×4 · glisser : regarder · molette : vitesse · R : recentrer · P : photo · O : quitter</small>
         </div>
         <div class="monde-msg" id="monde-msg" hidden></div>
         <div id="world-intro"><div class="titre"><div id="intro-nom"></div><div class="sous" id="intro-sous"></div></div></div>
@@ -846,6 +859,7 @@
 <script src="js/deblocage.js"></script>
 <script src="js/tour.js"></script>
 <script src="js/revoir-ecran2.js"></script>
+<script src="js/ghost.js"></script>
 <script src="js/mondes.js"></script>
 <script src="js/performance.js"></script>
 <script src="js/formats.js"></script>

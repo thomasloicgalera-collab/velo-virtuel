@@ -62,6 +62,12 @@ function garderEcranAllume(oui) {
 function rafraichir() {
   const t = maintenant();
   // (v69 suite) on revoit une sortie enregistrée : rien n'est roulé ni envoyé au home trainer, l'écran suit l'enregistrement
+  if (typeof Ghost !== "undefined" && Ghost.actif) {      // (v116) mode Ghost : rien n'est roulé ni enregistré
+    balade.dernier = t; balade.tick = t;
+    majHud(0, null);
+    garderEcranAllume(true);
+    return;
+  }
   if (typeof Revoir !== "undefined" && Revoir.actif) {
     balade.dernier = t; balade.tick = t;
     majHud(Revoir.puissance(), Revoir.fc());
@@ -574,7 +580,7 @@ function majRampe() {
 function lancerPeloton() {
   const pm = $("peloton-mode").value;
   // pendant l'échauffement : pas encore de course ; (v69 suite) étape d'un Tour : mode, nombre de tours et coureurs de l'étape ; on revoit une sortie : personne
-  const et = typeof Tour !== "undefined" ? Tour.etapeEnCours() : null, revoir = typeof Revoir !== "undefined" && Revoir.actif;
+  const et = typeof Tour !== "undefined" ? Tour.etapeEnCours() : null, revoir = (typeof Revoir !== "undefined" && Revoir.actif) || (typeof Ghost !== "undefined" && Ghost.actif);
   const mode = revoir || (typeof echauffementEnCours === "function" && echauffementEnCours()) || pm === "fantome" ? "aucun" : et ? et.mode : pm === "tour" ? "aucun" : pm;
   // (v86) Course, contre-la-montre et Tour : toujours 40 coureurs (toi compris) ; course en équipe seulement dans un Tour
   const compet = mode === "course" || mode === "clm", nombre = compet ? Peloton.MAX_IA : parseInt($("peloton-nombre").value, 10) || 8;
@@ -610,6 +616,7 @@ function lancerPeloton() {
 function envoyerPeloton3D() {
   if (!monde3d) return;
   if (typeof Revoir !== "undefined" && Revoir.actif) { monde3d.definirPeloton(Revoir.liste3D()); return; }
+  if (typeof Ghost !== "undefined" && Ghost.actif) { monde3d.definirPeloton([]); return; }
   const l = Peloton.actif() ? Peloton.coureurs().map((r) => ({ couleur: r.couleur, ampleur: r.ampleur, nom: r.nom, id: r.id, femme: r.femme, look: r.look, kit: r.kit })) : [];
   if ($("fantome-pr").checked) l.push({ couleur: 0xdfe6ee, ampleur: 1, nom: "Fantôme", fantome: true });
   if ($("fantome-seg").checked) l.push({ couleur: 0xffd84a, ampleur: 1, nom: "Ton record", fantome: true });   // (v69 suite) fantôme des segments
@@ -917,7 +924,7 @@ function boucle3D() {
   derniereImage = t;
   if (!monde3d || document.hidden || $("onglet-world").hidden || $("world-jeu").hidden) { Son.maj(0, 0, false); return; }
   const extrapole = balade.enCours ? balade.vitesse * Math.min((t - balade.tick) / 1000, 0.35) : 0;
-  const rp = typeof Revoir !== "undefined" && Revoir.actif ? Revoir.image(dt) : null;      // (v69 suite) on revoit une sortie enregistrée
+  const rp = typeof Revoir !== "undefined" && Revoir.actif ? Revoir.image(dt) : typeof Ghost !== "undefined" && Ghost.actif ? Ghost.image(dt) : null;      // (v69 suite) on revoit une sortie enregistrée
   try {
     const maintenant10 = t - hudDernier > 100;
     if (maintenant10) { hudDernier = t; if (!rp) { majHudPeloton(); majTours(); } dessinerCarteHud(); dessinerProfilHud(); Son.maj(rp ? rp.v : balade.enCours ? balade.vitesse : 0, rp ? rp.ratio : balade.ratio || 0, true); }
@@ -929,6 +936,7 @@ function boucle3D() {
       coeur: ((rp ? rp.fc : fcActuelle()) || 0) / fcmax(),      // respiration de l'avatar
       // pause demandée en plein élan (pas une pause automatique ni l'arrivée), ou « Revoir » en pause : l'image reste figée
       fige: rp ? rp.fige : !balade.enCours && !balade.auto && balade.temps > 0 && balade.vitesse > 0.6 && (route.boucle || balade.distance < route.longueur),
+      libre: rp ? rp.libre : undefined,                  // (v116) caméra libre du mode Ghost
       peloton: rp ? rp.peloton : donnees3D(t)
     });
     Perf.image(dt * 1000);                                // (v99) régulateur de performance
